@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Report</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Home</a><h1>Report</h1></header>
+<main>
+<div class="card">
+  <div class="row">
+    <div><label>From</label><input id="from" type="date"></div>
+    <div><label>To</label><input id="to" type="date"></div>
+  </div>
+  <button class="btn light" onclick="thisMonth()">This month</button>
+  <div class="row" id="views"></div>
+</div>
+<div id="out"></div>
+</main>
+<script src="store.js"></script>
+<script src="render.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+let view = "all";
+function thisMonth() {
+  const t = todayISO();
+  $("from").value = t.slice(0, 8) + "01";
+  $("to").value = t;
+  show();
+}
+function setView(v) { view = v; show(); }
+function show() {
+  const names = { all: "All", exp: "Expenses", sales: "Sales", profit: "Profit" };
+  $("views").innerHTML = "";
+  Object.keys(names).forEach(k => {
+    const b = document.createElement("button");
+    b.className = "btn" + (k === view ? "" : " light");
+    b.textContent = names[k];
+    b.onclick = () => setView(k);
+    $("views").appendChild(b);
+  });
+  const from = $("from").value, to = $("to").value;
+  const inR = iso => iso >= from && iso <= to;
+  const bills = Store.getDocs("bill").filter(b => inR(isoOf(b.date)));
+  const sales = bills.reduce((a, b) => a + docTotal(b), 0);
+  const rec = bills.reduce((a, b) => a + (+b.received || 0), 0);
+  const by = {};
+  Lists.get("expenses").filter(e => inR(e.date)).forEach(e => { by[e.cat] = (by[e.cat] || 0) + (+e.amount || 0); });
+  const spent = Object.values(by).reduce((a, b) => a + b, 0);
+  const profit = sales - spent;
+  let h = "";
+  if (view === "all" || view === "exp") {
+    h += '<div class="card"><b>Expenses (purchases, salary and more)</b><div class="total">\u20B9' + money(spent) + "</div>" +
+      Object.keys(by).map(k => '<div class="small">' + esc(k) + ": \u20B9" + money(by[k]) + "</div>").join("") + "</div>";
+  }
+  if (view === "all" || view === "sales") {
+    h += '<div class="card"><b>Sales</b><div class="total">\u20B9' + money(sales) + "</div>" +
+      '<div class="small">Bills made: ' + bills.length + "</div>" +
+      '<div class="small">Money received on bills: \u20B9' + money(rec) + "</div>" +
+      '<div class="small">Not yet received: \u20B9' + money(sales - rec) + "</div></div>";
+  }
+  if (view === "all" || view === "profit") {
+    h += '<div class="card"><b>' + (profit < 0 ? "Loss" : "Profit") + " (sales minus expenses)</b>" +
+      '<div class="total" style="color:' + (profit < 0 ? "#c0392b" : "#128c7e") + '">\u20B9' + money(Math.abs(profit)) + "</div></div>";
+  }
+  $("out").innerHTML = h;
+}
+$("from").onchange = show;
+$("to").onchange = show;
+thisMonth();
+</script>
+</body>
+</html>

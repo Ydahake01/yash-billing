@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Stock</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Home</a><h1>Stock</h1></header>
+<main>
+<div class="card">
+  <b id="ftitle">Add product or material</b>
+  <label>Name (like 500 ml bottle, cap, label)</label><input id="pn">
+  <div class="row">
+    <div><label>Selling rate</label><input id="pr" type="number" inputmode="decimal"></div>
+    <div><label>Stock now</label><input id="ps" type="number" inputmode="decimal"></div>
+    <div><label>Warn at</label><input id="pl" type="number" inputmode="decimal" value="200"></div>
+  </div>
+  <label>Supplier name (optional)</label><input id="sn">
+  <label>Supplier phone (optional)</label><input id="sp" type="tel">
+  <button class="btn" onclick="save()">Save</button>
+</div>
+<div id="list"></div>
+</main>
+<script src="store.js"></script>
+<script src="render.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+let editing = "";
+function show() {
+  const box = $("list");
+  box.innerHTML = "";
+  Lists.get("products").sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
+    const low = (+p.low || 0) > 0 && (+p.stock || 0) <= +p.low;
+    const d = document.createElement("div");
+    d.className = "card";
+    d.innerHTML = '<div class="no" style="font-weight:bold">' + esc(p.name) + '</div>' +
+      '<div class="small">Rate \u20B9' + money(p.rate) + (p.supplier ? " - Supplier: " + esc(p.supplier) + " " + esc(p.sphone || "") : "") + "</div>" +
+      '<div style="font-weight:bold;color:' + (low ? "#c0392b" : "#128c7e") + '">Stock: ' + money(p.stock) + (low ? " - LOW, order now" : "") + "</div>" +
+      '<div class="row"><button class="btn light" onclick="edit(\'' + p.id + '\')">Edit</button>' +
+      '<button class="btn light" onclick="addStock(\'' + p.id + '\')">+ Stock</button>' +
+      '<button class="btn red" onclick="del(\'' + p.id + '\')">Delete</button></div>';
+    box.appendChild(d);
+  });
+}
+function save() {
+  const name = $("pn").value.trim();
+  if (!name) { alert("Name is required"); return; }
+  Lists.save("products", { id: editing || "p" + Date.now(), name, rate: Number($("pr").value) || 0, stock: Number($("ps").value) || 0,
+    low: Number($("pl").value) || 0, supplier: $("sn").value.trim(), sphone: $("sp").value.trim() });
+  editing = "";
+  $("ftitle").textContent = "Add product or material";
+  ["pn", "pr", "ps", "sn", "sp"].forEach(i => $(i).value = "");
+  $("pl").value = 200;
+  show();
+}
+function edit(id) {
+  const p = Lists.find("products", id);
+  editing = id;
+  $("ftitle").textContent = "Edit " + p.name;
+  $("pn").value = p.name; $("pr").value = p.rate; $("ps").value = p.stock; $("pl").value = p.low;
+  $("sn").value = p.supplier || ""; $("sp").value = p.sphone || "";
+  window.scrollTo(0, 0);
+}
+// Add stock when new material arrives
+function addStock(id) {
+  const p = Lists.find("products", id);
+  const n = Number(prompt("How many " + p.name + " came in?"));
+  if (!n) return;
+  p.stock = (+p.stock || 0) + n;
+  Lists.save("products", p);
+  show();
+}
+function del(id) { if (confirm("Delete this product?")) { Lists.del("products", id); show(); } }
+show();
+</script>
+</body>
+</html>

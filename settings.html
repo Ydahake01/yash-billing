@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Settings</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Back</a><h1>Settings</h1></header>
+<main>
+  <label>Company full name</label><input id="company">
+  <label>Brand name</label><input id="brand">
+  <label>Address</label><textarea id="address" rows="2"></textarea>
+  <label>Company mobile</label><input id="mobile" type="tel">
+  <label>Terms and conditions (on bills)</label><textarea id="terms" rows="4"></textarea>
+  <label>Terms and conditions (on quotations)</label><textarea id="qterms" rows="4"></textarea>
+  <label>Next bill number (starts from 1)</label><input id="next" type="number">
+  <label>Next quotation number (starts from 1)</label><input id="qnext" type="number">
+  <label>App PIN (4 digits, leave empty for no lock)</label><input id="pin" type="password" inputmode="numeric" maxlength="4">
+  <label>Company logo</label>
+  <img id="logoPrev" class="preview-img" style="display:none">
+  <input type="file" id="logoFile" accept="image/*">
+  <label>Signature</label>
+  <img id="signPrev" class="preview-img" style="display:none">
+  <input type="file" id="signFile" accept="image/*">
+  <button class="btn" onclick="save()">Save Settings</button>
+</main>
+<script src="store.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+const s = Store.getSettings();
+$("company").value = s.companyName; $("brand").value = s.brandName; $("address").value = s.address;
+$("mobile").value = s.mobile; $("terms").value = s.terms; $("qterms").value = s.quoteTerms;
+$("next").value = s.nextInvoiceNumber; $("qnext").value = s.nextQuoteNumber;
+ 
+function preview(imgId, data) {
+  const im = $(imgId);
+  if (data) { im.src = data; im.style.display = "block"; } else im.style.display = "none";
+}
+preview("logoPrev", s.logo); preview("signPrev", s.signature);
+ 
+$("logoFile").onchange = async e => {
+  if (e.target.files[0]) { s.logo = await fileToDataUrl(e.target.files[0], 400); preview("logoPrev", s.logo); }
+};
+$("signFile").onchange = async e => {
+  if (e.target.files[0]) { s.signature = await fileToDataUrl(e.target.files[0], 400); preview("signPrev", s.signature); }
+};
+ 
+$("pin").value = s.pin || "";
+ 
+function save() {
+  s.companyName = $("company").value; s.brandName = $("brand").value; s.address = $("address").value;
+  s.mobile = $("mobile").value; s.terms = $("terms").value;
+  s.quoteTerms = $("qterms").value;
+  s.pin = /^\d{4}$/.test($("pin").value) ? $("pin").value : "";
+  s.nextInvoiceNumber = Number($("next").value) || 1;
+  s.nextQuoteNumber = Number($("qnext").value) || 1;
+  Store.saveSettings(s);
+  location.href = "index.html";
+}
+</script>
+</body>
+</html>

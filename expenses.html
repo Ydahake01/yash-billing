@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Expenses</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Home</a><h1>Expenses</h1></header>
+<main>
+<div class="card">
+  <b>Add expense</b>
+  <div class="row">
+    <div><label>Date</label><input id="d" type="date"></div>
+    <div><label>Amount</label><input id="a" type="number" inputmode="decimal"></div>
+  </div>
+  <label>Type</label>
+  <div id="cats" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px"></div>
+  <label>Own name for Other (like Phone bill)</label><input id="oc">
+  <label>Worker name (for Salary) or what it was for</label><input id="w">
+  <label>Supplier name (optional)</label><input id="sn">
+  <label>Supplier phone (optional)</label><input id="sp" type="tel">
+  <label>Note (optional)</label><input id="nt">
+  <button class="btn" onclick="add()">Save expense</button>
+</div>
+<div id="list"></div>
+</main>
+<script src="store.js"></script>
+<script src="render.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+const CATS = ["Material", "Salary", "Rent", "Electricity", "Water", "Transport", "Other"];
+let cat = "Material";
+$("d").value = todayISO();
+function drawCats() {
+  $("cats").innerHTML = "";
+  CATS.forEach(c => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = c;
+    b.style.cssText = "padding:9px 13px;border-radius:20px;border:1px solid #0b2a5b;font-size:14px;cursor:pointer;" +
+      (c === cat ? "background:#0b2a5b;color:#fff" : "background:#fff;color:#0b2a5b");
+    b.onclick = () => { cat = c; drawCats(); };
+    $("cats").appendChild(b);
+  });
+}
+function show() {
+  const box = $("list");
+  box.innerHTML = "";
+  Lists.get("expenses").sort((a, b) => b.date.localeCompare(a.date)).forEach(e => {
+    const d = document.createElement("div");
+    d.className = "card bill-card";
+    d.innerHTML = '<div class="info"><div class="no">' + esc(e.cat) + (e.what ? " - " + esc(e.what) : "") + "</div>" +
+      '<div class="small">' + esc(e.date) + (e.supplier ? " - " + esc(e.supplier) + " " + esc(e.sphone || "") : "") + (e.note ? " - " + esc(e.note) : "") + "</div></div>" +
+      "<b>\u20B9" + money(e.amount) + '</b><button onclick="del(\'' + e.id + '\')" style="border:none;background:none;color:#c0392b;font-size:18px">&times;</button>';
+    box.appendChild(d);
+  });
+}
+function add() {
+  const amt = Number($("a").value);
+  if (!amt) { alert("Enter the amount"); return; }
+  const name = cat === "Other" ? ($("oc").value.trim() || "Other") : cat;
+  Lists.save("expenses", { id: "e" + Date.now(), date: $("d").value || todayISO(), amount: amt, cat: name, what: $("w").value.trim(),
+    supplier: $("sn").value.trim(), sphone: $("sp").value.trim(), note: $("nt").value.trim() });
+  ["a", "oc", "w", "sn", "sp", "nt"].forEach(i => $(i).value = "");
+  show();
+}
+function del(id) { if (confirm("Delete this expense?")) { Lists.del("expenses", id); show(); } }
+drawCats();
+show();
+</script>
+</body>
+</html>

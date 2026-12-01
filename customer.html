@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Customer account</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Home</a><h1>Customer account</h1></header>
+<main>
+<div class="card" id="top"></div>
+<div class="row">
+  <div class="card"><label>Total sold</label><div class="total" id="t1"></div></div>
+  <div class="card"><label>Received</label><div class="total" id="t2"></div></div>
+  <div class="card"><label>Balance due</label><div class="total" id="t3"></div></div>
+</div>
+<a class="btn" id="nb">+ New bill for this customer</a>
+<div class="card">
+  <b>Payment received</b>
+  <div class="row">
+    <div><label>Amount</label><input id="pa" type="number" inputmode="decimal"></div>
+    <div><label>Date</label><input id="pd"></div>
+  </div>
+  <button class="btn green" onclick="pay()">Add payment</button>
+  <div id="pays"></div>
+</div>
+<h3>Bills</h3>
+<div id="bills"></div>
+<div class="card">
+  <b>Edit customer</b>
+  <label>Name (required)</label><input id="n">
+  <label>Mobile (optional)</label><input id="m" type="tel">
+  <label>Address (optional)</label><input id="a">
+  <label>Bill colour code (empty = automatic dark colour)</label><input id="c">
+  <button class="btn" onclick="saveEdit()">Save changes</button>
+</div>
+</main>
+<script src="store.js"></script>
+<script src="render.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+const id = new URLSearchParams(location.search).get("id");
+let c = Lists.find("customers", id);
+if (!c) { document.querySelector("main").innerHTML = "<p>Customer not found.</p>"; throw new Error("no customer"); }
+$("pd").value = todayStr();
+$("nb").href = "bill.html?cust=" + c.id;
+$("n").value = c.name; $("m").value = c.mobile || ""; $("a").value = c.address || ""; $("c").value = c.color || "";
+ 
+function show() {
+  c = Lists.find("customers", id);
+  const st = custStats(c);
+  $("top").innerHTML = '<b style="font-size:18px;color:' + custColor(c) + '">' + esc(c.name) + '</b>' +
+    '<div class="small">' + esc(c.mobile || "") + " " + esc(c.address || "") + "</div>";
+  $("t1").textContent = "\u20B9" + money(st.total);
+  $("t2").textContent = "\u20B9" + money(st.paid);
+  $("t3").textContent = "\u20B9" + money(st.due);
+  $("t3").style.color = st.due > 0 ? "#c0392b" : "#128c7e";
+  $("pays").innerHTML = (c.payments || []).map(p =>
+    '<div class="small" style="margin-top:6px">' + esc(p.date) + " - \u20B9" + money(p.amount) +
+    ' <button onclick="delPay(\'' + p.id + '\')" style="border:none;background:none;color:#c0392b">remove</button></div>').join("");
+  const box = $("bills");
+  box.innerHTML = "";
+  st.bills.sort((a, b) => b.no - a.no).forEach(b => {
+    const d = document.createElement("div");
+    d.className = "card bill-card";
+    d.style.cursor = "pointer";
+    d.innerHTML = '<div class="info"><div class="no">' + docLabel(b) + '</div><div class="small">' + esc(b.date) + " - received \u20B9" + money(b.received) + "</div></div><b>\u20B9" + money(docTotal(b)) + "</b>";
+    d.onclick = () => { location.href = "bill.html?id=" + b.id; };
+    box.appendChild(d);
+  });
+  if (!st.bills.length) box.innerHTML = '<p class="small">No bills yet.</p>';
+}
+function pay() {
+  const amt = Number($("pa").value);
+  if (!amt) { alert("Enter the amount"); return; }
+  c.payments = c.payments || [];
+  c.payments.push({ id: "p" + Date.now(), date: $("pd").value, amount: amt });
+  Lists.save("customers", c);
+  $("pa").value = "";
+  show();
+}
+function delPay(pid) {
+  c.payments = c.payments.filter(p => p.id !== pid);
+  Lists.save("customers", c);
+  show();
+}
+function saveEdit() {
+  const name = $("n").value.trim();
+  if (!name) { alert("Customer name is required"); return; }
+  const col = $("c").value.trim();
+  if (col && !parseColor(col)) { alert("Colour code not understood. Use 0B2A5B or 11,42,91"); return; }
+  Object.assign(c, { name, mobile: $("m").value.trim(), address: $("a").value.trim(), color: col });
+  Lists.save("customers", c);
+  show();
+}
+show();
+</script>
+</body>
+</html>

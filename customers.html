@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Customers</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Home</a><h1>Customers</h1></header>
+<main>
+<div class="card total" id="sum"></div>
+<div class="card">
+  <b>Add customer</b>
+  <label>Name (required)</label><input id="n">
+  <label>Mobile (optional)</label><input id="m" type="tel">
+  <label>Address (optional)</label><input id="a">
+  <label>Bill colour code (optional, like 0B2A5B or 11,42,91)</label><input id="c">
+  <button class="btn" onclick="add()">Save customer</button>
+</div>
+<div id="list"></div>
+</main>
+<script src="store.js"></script>
+<script src="render.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+function show() {
+  const l = Lists.get("customers").sort((a, b) => a.name.localeCompare(b.name));
+  let all = 0;
+  const box = $("list");
+  box.innerHTML = "";
+  l.forEach(c => {
+    const st = custStats(c);
+    all += st.due;
+    const d = document.createElement("div");
+    d.className = "card bill-card";
+    d.style.cursor = "pointer";
+    d.innerHTML = '<span style="width:14px;height:34px;border-radius:4px;background:' + custColor(c) + '"></span>' +
+      '<div class="info"><div class="no">' + esc(c.name) + '</div><div class="small">' + esc(c.mobile || "") + '</div></div>' +
+      '<b style="color:' + (st.due > 0 ? "#c0392b" : "#128c7e") + '">\u20B9' + money(st.due) + '</b>';
+    d.onclick = () => { location.href = "customer.html?id=" + c.id; };
+    box.appendChild(d);
+  });
+  if (!l.length) box.innerHTML = '<p style="text-align:center;color:#55627a">No customers yet.</p>';
+  $("sum").textContent = "Total due from customers: \u20B9" + money(all);
+}
+function add() {
+  const name = $("n").value.trim();
+  if (!name) { alert("Customer name is required"); return; }
+  const col = $("c").value.trim();
+  if (col && !parseColor(col)) { alert("Colour code not understood. Use 0B2A5B or 11,42,91"); return; }
+  Lists.save("customers", { id: "c" + Date.now(), name, mobile: $("m").value.trim(), address: $("a").value.trim(), color: col, payments: [] });
+  ["n", "m", "a", "c"].forEach(i => $(i).value = "");
+  show();
+}
+show();
+</script>
+</body>
+</html>

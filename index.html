@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Yash Billing</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1 id="title">Yash Enterprises</h1><a href="settings.html">Settings</a></header>
+<main>
+  <div id="low" class="card" style="display:none;background:#fdecea;color:#c0392b;font-weight:bold"></div>
+  <div class="row">
+    <a class="btn" href="bill.html">+ New Bill</a>
+    <a class="btn gold" href="quotation.html">+ New Quotation</a>
+  </div>
+  <div class="row">
+    <button id="tabBill" class="btn">Bills</button>
+    <button id="tabQuote" class="btn light">Quotations</button>
+  </div>
+  <div class="row">
+    <a class="btn light" href="customers.html">Customers</a>
+    <a class="btn light" href="products.html">Stock</a>
+  </div>
+  <div class="row">
+    <a class="btn light" href="expenses.html">Expenses</a>
+    <a class="btn light" href="report.html">Report</a>
+  </div>
+  <input id="search" placeholder="Search name, mobile or number">
+  <div id="list"></div>
+  <p id="empty" style="text-align:center;color:#55627a"></p>
+  <button class="btn light" onclick="Store.exportAll()">Backup everything</button>
+  <button class="btn light" onclick="document.getElementById('restore').click()">Restore from backup</button>
+  <input type="file" id="restore" accept=".json" style="display:none">
+</main>
+<script src="store.js"></script>
+<script src="render.js"></script>
+<script>
+document.getElementById("title").textContent = Store.getSettings().companyName;
+const low = lowStock();
+if (low.length) {
+  const b = document.getElementById("low");
+  b.style.display = "block";
+  b.textContent = "Low stock: " + low.map(p => p.name + " (" + p.stock + " left)").join(", ") + ". Time to order.";
+}
+let kind = sessionStorage.getItem("tab") === "quote" ? "quote" : "bill";
+ 
+function setTab(k) {
+  kind = k;
+  sessionStorage.setItem("tab", k);
+  document.getElementById("tabBill").className = "btn" + (k === "bill" ? "" : " light");
+  document.getElementById("tabQuote").className = "btn" + (k === "quote" ? "" : " light");
+  show();
+}
+function show() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const docs = Store.getDocs(kind)
+    .sort((a, b) => b.no - a.no)
+    .filter(d => !q || d.customerName.toLowerCase().includes(q) ||
+      d.customerMobile.includes(q) || String(d.no) === q || docLabel(d).toLowerCase() === q);
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  const empty = document.getElementById("empty");
+  empty.style.display = docs.length ? "none" : "block";
+  empty.textContent = kind === "quote" ? "No quotations yet. Tap + New Quotation." : "No bills yet. Tap + New Bill.";
+  docs.forEach(d => {
+    const el = document.createElement("div");
+    el.className = "card bill-card";
+    el.innerHTML =
+      '<div class="info"><div class="no">' + docLabel(d) + "  " + esc(d.customerName) + "</div>" +
+      '<div class="small">' + esc(d.date) + "</div></div>" +
+      "<b>\u20B9" + money(docTotal(d)) + "</b>" +
+      '<button class="wa" title="WhatsApp">&#9993;</button>';
+    el.querySelector(".info").onclick = () => {
+      location.href = (kind === "quote" ? "quotation.html" : "bill.html") + "?id=" + d.id;
+    };
+    el.querySelector(".wa").onclick = () => {
+      const n = prompt("Send " + docLabel(d) + " to this WhatsApp number:", d.customerMobile);
+      if (n) sendWhatsApp(d, n);
+    };
+    list.appendChild(el);
+  });
+}
+document.getElementById("tabBill").onclick = () => setTab("bill");
+document.getElementById("tabQuote").onclick = () => setTab("quote");
+document.getElementById("search").oninput = show;
+document.getElementById("restore").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try { Store.importAll(await f.text()); alert("Backup restored"); show(); }
+  catch (err) { alert("That file is not a valid backup"); }
+};
+setTab(kind);
+</script>
+</body>
+</html>
