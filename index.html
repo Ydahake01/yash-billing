@@ -20,6 +20,7 @@
     <button id="tabBill" class="btn">Bills</button>
     <button id="tabQuote" class="btn light">Quotations</button>
   </div>
+  <div class="card" id="todaybox" style="background:#eaf1fb"><b id="today">Today Sale: \u20B90</b></div>
   <div class="row">
     <a class="btn light" href="customers.html">Customers</a>
     <a class="btn light" href="products.html">Stock</a>
@@ -29,6 +30,7 @@
     <a class="btn light" href="report.html">Report</a>
   </div>
   <input id="search" placeholder="Search name, mobile or number">
+  <div id="dayrow"><label>Show bills of this date</label><input id="day" type="date"><div id="daysale" style="font-weight:bold;color:#0b2a5b;margin-bottom:6px"></div></div>
   <div id="list"></div>
   <p id="empty" style="text-align:center;color:#55627a"></p>
   <button class="btn light" onclick="Store.exportAll()">Backup everything</button>
@@ -54,17 +56,26 @@ function setTab(k) {
   document.getElementById("tabQuote").className = "btn" + (k === "quote" ? "" : " light");
   show();
 }
+const dayEl = document.getElementById("day");
+dayEl.value = todayISO();
+const saleOn = iso => Store.getDocs("bill").filter(d => isoOf(d.date) === iso).reduce((a, d) => a + docSale(d), 0);
 function show() {
   const q = document.getElementById("search").value.trim().toLowerCase();
+  const bills = kind === "bill", sel = dayEl.value || todayISO();
+  document.getElementById("todaybox").style.display = bills ? "block" : "none";
+  document.getElementById("dayrow").style.display = bills ? "block" : "none";
+  document.getElementById("today").textContent = "Today Sale: \u20B9" + money(saleOn(todayISO()));
+  document.getElementById("daysale").textContent = bills && sel !== todayISO() ? "Sale on " + sel.split("-").reverse().join("/") + ": \u20B9" + money(saleOn(sel)) : "";
   const docs = Store.getDocs(kind)
     .sort((a, b) => b.no - a.no)
     .filter(d => !q || d.customerName.toLowerCase().includes(q) ||
-      d.customerMobile.includes(q) || String(d.no) === q || docLabel(d).toLowerCase() === q);
+      d.customerMobile.includes(q) || String(d.no) === q || docLabel(d).toLowerCase() === q)
+    .filter(d => !bills || q || isoOf(d.date) === sel);   // bills: only the chosen date, unless searching
   const list = document.getElementById("list");
   list.innerHTML = "";
   const empty = document.getElementById("empty");
   empty.style.display = docs.length ? "none" : "block";
-  empty.textContent = kind === "quote" ? "No quotations yet. Tap + New Quotation." : "No bills yet. Tap + New Bill.";
+  empty.textContent = kind === "quote" ? "No quotations yet. Tap + New Quotation." : "";
   docs.forEach(d => {
     const el = document.createElement("div");
     el.className = "card bill-card";
@@ -86,6 +97,7 @@ function show() {
 document.getElementById("tabBill").onclick = () => setTab("bill");
 document.getElementById("tabQuote").onclick = () => setTab("quote");
 document.getElementById("search").oninput = show;
+dayEl.onchange = show; dayEl.oninput = show;
 document.getElementById("restore").onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
