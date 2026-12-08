@@ -69,6 +69,10 @@ function esc(t) {
 function docTotal(doc) {
   return doc.items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
 }
+// Sales amount of a bill: the carried-over "Previous Balance" line is not a new sale
+function docSale(doc) {
+  return doc.items.reduce((sum, it) => it.bal ? sum : sum + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
+}
 function money(n) {
   n = Number(n) || 0;
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
@@ -131,7 +135,7 @@ function lowStock() { return Lists.get("products").filter(p => (+p.low || 0) > 0
 // Customer account: total sold, money received, balance due (quotations are not counted)
 function custStats(c) {
   const bills = Store.getDocs("bill").filter(b => b.customerId === c.id);
-  const total = bills.reduce((a, b) => a + docTotal(b), 0);
+  const total = bills.reduce((a, b) => a + docSale(b), 0);
   const paid = bills.reduce((a, b) => a + (+b.received || 0), 0) + (c.payments || []).reduce((a, p) => a + (+p.amount || 0), 0);
   return { bills, total, paid, due: total - paid };
 }
