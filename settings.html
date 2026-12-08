@@ -20,6 +20,13 @@
   <label>Next bill number (starts from 1)</label><input id="next" type="number">
   <label>Next quotation number (starts from 1)</label><input id="qnext" type="number">
   <label>App PIN (4 digits, leave empty for no lock)</label><input id="pin" type="password" inputmode="numeric" maxlength="4">
+  <h3>Online payment (shown on bills)</h3>
+  <label>UPI ID (e.g. name@okhdfcbank) - leave empty for no QR</label><input id="upi" autocapitalize="none">
+  <label>Name shown on payment screen (empty = company name)</label><input id="upiname">
+  <label>Bank account holder name</label><input id="bholder">
+  <label>Bank name</label><input id="bbank">
+  <label>Account number</label><input id="bacc" inputmode="numeric">
+  <label>IFSC code</label><input id="bifsc" autocapitalize="characters">
   <label>Company logo</label>
   <img id="logoPrev" class="preview-img" style="display:none">
   <input type="file" id="logoFile" accept="image/*">
@@ -50,12 +57,16 @@ $("signFile").onchange = async e => {
 };
  
 $("pin").value = s.pin || "";
+$("upi").value = s.upiId; $("upiname").value = s.upiName; $("bholder").value = s.bankHolder;
+$("bbank").value = s.bankName; $("bacc").value = s.bankAcc; $("bifsc").value = s.bankIfsc;
  
 function save() {
   s.companyName = $("company").value; s.brandName = $("brand").value; s.address = $("address").value;
   s.mobile = $("mobile").value; s.terms = $("terms").value;
   s.quoteTerms = $("qterms").value;
   s.pin = /^\d{4}$/.test($("pin").value) ? $("pin").value : "";
+  s.upiId = $("upi").value.trim(); s.upiName = $("upiname").value.trim(); s.bankHolder = $("bholder").value.trim();
+  s.bankName = $("bbank").value.trim(); s.bankAcc = $("bacc").value.trim(); s.bankIfsc = $("bifsc").value.trim().toUpperCase();
   s.nextInvoiceNumber = Number($("next").value) || 1;
   s.nextQuoteNumber = Number($("qnext").value) || 1;
   Store.saveSettings(s);
