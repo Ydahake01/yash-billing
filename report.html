@@ -46,7 +46,7 @@ function show() {
   const from = $("from").value, to = $("to").value;
   const inR = iso => iso >= from && iso <= to;
   const bills = Store.getDocs("bill").filter(b => inR(isoOf(b.date)));
-  const sales = bills.reduce((a, b) => a + docTotal(b), 0);
+  const sales = bills.reduce((a, b) => a + docSale(b), 0);
   const rec = bills.reduce((a, b) => a + (+b.received || 0), 0);
   const by = {};
   Lists.get("expenses").filter(e => inR(e.date)).forEach(e => { by[e.cat] = (by[e.cat] || 0) + (+e.amount || 0); });
