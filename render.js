@@ -1,40 +1,5 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b2a5b">
-<title>Pay Bill</title>
-<style>
-body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f4f6fa;color:#1b2433;text-align:center}
-header{background:#0b2a5b;color:#fff;padding:14px;border-bottom:3px solid #c9a227;font-size:18px;font-weight:bold}
-main{max-width:420px;margin:0 auto;padding:14px}
-.card{background:#fff;border-radius:12px;padding:16px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.1)}
-.amt{font-size:34px;font-weight:bold;color:#0b2a5b;margin:6px 0}
-.btn{display:block;padding:14px;border-radius:10px;background:#0b2a5b;color:#fff;font-size:17px;font-weight:bold;text-decoration:none;margin:12px 0 4px}
-.small{font-size:13px;color:#55627a}
-table{width:100%;text-align:left;font-size:15px}td{padding:5px 0}td:first-child{color:#55627a;width:38%}
-</style>
-</head>
-<body>
-<header id="co">Pay Bill</header>
-<main>
-  <div class="card">
-    <div class="small" id="info"></div>
-    <div class="amt" id="amt"></div>
-    <div id="upibox" style="display:none">
-      <a class="btn" id="pay" href="#">Pay Now (GPay / PhonePe / Paytm)</a>
-      <div class="small">Or scan this QR from another phone</div>
-      <canvas id="qr" width="240" height="240" style="max-width:100%;margin-top:8px"></canvas>
-    </div>
-  </div>
-  <div class="card" id="bankbox" style="display:none">
-    <b>Bank transfer (NEFT / IMPS)</b>
-    <table id="bank"></table>
-  </div>
-</main>
-<script src="pay-details.js"></script>
-<script>
+// render.js - draws a bill or a quotation, makes PDF / image, shares, opens WhatsApp
+// ---- QR code maker (works offline). Byte mode, error level M, up to version 10 ----
 const QR = (function () {
   const ECC = [10,16,26,18,24,16,18,22,22,26], BLK = [1,1,1,2,2,4,4,4,5,5];
   const raw = v => { let r = (16*v+128)*v+64; if (v>=2) { const n = (v/7|0)+2; r -= (25*n-10)*n-55; if (v>=7) r -= 36; } return r; };
@@ -118,26 +83,224 @@ const QR = (function () {
   }
   return { make, draw };
 })();
-const q = new URLSearchParams(location.search), $ = x => document.getElementById(x);
-const P = typeof PAY === "undefined" ? {} : PAY;
-const amount = parseFloat(q.get("a")) || 0, bill = (q.get("b") || "").replace(/[^\w-]/g, "");
-$("co").textContent = P.company || "Pay Bill";
-$("info").textContent = bill ? "Bill B-" + bill : "";
-$("amt").textContent = amount > 0 ? "\u20B9 " + (Number.isInteger(amount) ? amount : amount.toFixed(2)) : "Invalid link";
-// UPI (Pay Now + QR) only up to 1999. Above that, pay to the bank account.
-if (/^[\w.\-]+@[\w.\-]+$/.test(P.upiId || "") && amount > 0 && amount <= 1999) {
-  const link = "upi://pay?pa=" + P.upiId + "&pn=" + encodeURIComponent(P.upiName || P.company || "") + "&am=" + amount.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Bill B-" + bill);
-  $("pay").href = link; $("upibox").style.display = "block";
-  try { QR.draw($("qr").getContext("2d"), link, 0, 0, 240); } catch (e) { $("qr").style.display = "none"; }
+
+
+// ---- Online payment: amount still to be paid, UPI link, and the page link sent on WhatsApp ----
+function payAmount(doc) { return doc.kind === "quote" ? 0 : Math.max(0, docTotal(doc) - (+doc.received || 0)); }
+function upiLink(id, name, amount, note) {
+  return "upi://pay?pa=" + id + "&pn=" + encodeURIComponent(name) + "&am=" + Number(amount).toFixed(2) + "&cu=INR&tn=" + encodeURIComponent(note);
 }
-if (P.bankAcc && amount > 0) {
-  $("bankbox").style.display = "block";
-  [["A/c Name", "bankHolder"], ["Bank", "bankName"], ["A/c No.", "bankAcc"], ["IFSC", "bankIfsc"]].forEach(([l, k]) => {
-    if (!P[k]) return;
-    const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
-    a.textContent = l; b.textContent = P[k]; b.style.fontWeight = "bold"; tr.append(a, b); $("bank").appendChild(tr);
+// UPI QR / Pay Now only for amounts up to 1999. Above that, the customer pays to the bank account.
+const UPI_MAX = 1999;
+function upiOk(s, amt) { return !!s.upiId && amt > 0 && amt <= UPI_MAX; }
+function hasPay(s, amt) { return upiOk(s, amt) || !!s.bankAcc; }
+function payPageLink(doc) {
+  return new URL("pay.html", location.href).href.split("?")[0] + "?a=" + encodeURIComponent(money(payAmount(doc))) + "&b=" + doc.no;
+}
+
+function loadImg(src) {
+  return new Promise(res => {
+    if (!src) return res(null);
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => res(null);
+    i.src = src;
   });
 }
-</script>
-</body>
-</html>
+function fit(g, img, x, y, w, h) {
+  if (!img) return;
+  const r = Math.min(w / img.width, h / img.height);
+  const dw = img.width * r, dh = img.height * r;
+  g.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+ 
+ 
+// Light version of the chosen color, for the table header and total strips
+function tint(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = v => Math.round(v + (255 - v) * amount);
+  return "rgb(" + mix(n >> 16) + "," + mix((n >> 8) & 255) + "," + mix(n & 255) + ")";
+}
+ 
+async function drawDoc(doc, s) {
+  const Q = doc.kind === "quote";          // true = quotation, false = bill
+  const S = 2.5, W = 595, H = 842, L = 30, R = 565;
+  const c = document.createElement("canvas");
+  c.width = W * S; c.height = H * S;
+  const g = c.getContext("2d");
+  g.scale(S, S);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#000"; g.lineWidth = 0.8;
+  const T = (t, x, y, size, bold, align, color) => {
+    g.fillStyle = color || "#000";
+    g.font = (bold ? "bold " : "") + (size || 8.5) + "px Arial, Roboto, sans-serif";
+    g.textAlign = align || "left";
+    g.fillText(String(t), x, y);
+  };
+  const Ln = (a, b, c2, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke(); };
+  const logo = await loadImg(s.logo), sign = await loadImg(s.signature);
+  const cu = doc.customerId ? Lists.find("customers", doc.customerId) : null;
+  const COL = cu ? custColor(cu) : (parseColor(s.themeColor) || "#0b2a5b");
+  const SOFT = tint(COL, 0.85);
+ 
+  g.fillStyle = COL; g.fillRect(L, 14, R - L, 4);
+  T(Q ? "QUOTATION" : "BILL OF SUPPLY", L, 40, 9, true, "left", COL);
+  fit(g, logo, R - 110, 14, 110, 52);
+ 
+  // Company box
+  const top = 75;
+  let y = top;
+  T(s.companyName, W / 2, y + 20, 15, true, "center", COL);
+  T(s.address, W / 2, y + 34, 8, false, "center");
+  T("Mobile: " + s.mobile, W / 2, y + 46, 8, false, "center");
+  y += 56; Ln(L, y, R, y);
+ 
+  // Customer + number and dates
+  T(Q ? "QUOTATION FOR" : "BILL TO", L + 5, y + 13, 8);
+  T(doc.customerName.toUpperCase(), L + 5, y + 26, 9, true);
+  T("Mobile: " + doc.customerMobile, L + 5, y + 39, 8);
+  Ln(340, y, 340, y + 48);
+  T(Q ? "Quotation No." : "Invoice No.", 350, y + 14, 8, true);  T(docLabel(doc), 350, y + 28);
+  T(Q ? "Date" : "Invoice Date", 415, y + 14, 8, true);          T(doc.date, 415, y + 28);
+  T(Q ? "Valid Until" : "Due Date", 492, y + 14, 8, true);       T(doc.due, 492, y + 28);
+  y += 48; Ln(L, y, R, y);
+ 
+  // Items table
+  const tableTop = y;
+  g.fillStyle = COL; g.fillRect(L, y, R - L, 16);
+  T("S.NO.", 50, y + 11, 8, true, "center", "#fff"); T("ITEMS", 75, y + 11, 8, true, "left", "#fff");
+  T("QTY.", 335, y + 11, 8, true, "left", "#fff"); T("RATE", 405, y + 11, 8, true, "left", "#fff"); T("AMOUNT", 475, y + 11, 8, true, "left", "#fff");
+  y += 16; Ln(L, y, R, y);
+  let ry = y;
+  doc.items.forEach((it, i) => {
+    ry += 15;
+    T(i + 1, 50, ry, 8.5, false, "center");
+    T(it.name, 75, ry);
+    T(money(it.qty) + " " + (it.unit || ""), 395, ry, 8.5, false, "right");
+    T(money(it.rate), 465, ry, 8.5, false, "right");
+    T(money((+it.qty || 0) * (+it.rate || 0)), 560, ry, 8.5, false, "right");
+  });
+  y = Math.max(y + 230, ry + 12); Ln(L, y, R, y);
+ 
+  // Total row
+  g.fillStyle = SOFT; g.fillRect(L, y, R - L, 18);
+  T("TOTAL", 325, y + 13, 9, true, "right");
+  T(money(doc.items.reduce((a, it) => a + (+it.qty || 0), 0)), 395, y + 13, 9, true, "right");
+  T("\u20B9 " + money(docTotal(doc)), 560, y + 13, 9, true, "right", COL);
+  y += 18; Ln(L, y, R, y);
+  [70, 330, 400, 470].forEach(x => Ln(x, tableTop, x, y));
+ 
+  // Received + balance: bills only (optional)
+  if (!Q && doc.showReceived) {
+    T("Received Amount: \u20B9 " + money(doc.received), L + 5, y + 13, 8.5);
+    T("Balance: \u20B9 " + money(docTotal(doc) - (+doc.received || 0)), 560, y + 13, 9, true, "right");
+    y += 18; Ln(L, y, R, y);
+  }
+ 
+  // Terms + signature
+  const bt = y, bb = y + 135;
+  T("Terms and Conditions", L + 5, bt + 13, 8.5, true);
+  String(Q ? s.quoteTerms : s.terms).split("\n").forEach((t, i) => T(t, L + 5, bt + 27 + i * 12, 8));
+  Ln(340, bt, 340, bb);
+  if (Q) {
+    fit(g, sign, 380, bt + 25, 140, 50);
+    T("Authorised Signatory For", 452, bt + 92, 8, false, "center");
+    T(s.companyName, 452, bt + 103, 8, false, "center");
+  } else {
+    fit(g, sign, 380, bt + 6, 140, 50);
+    T("Authorised Signatory For", 452, bt + 66, 8, false, "center");
+    T(s.companyName, 452, bt + 77, 8, false, "center");
+    Ln(340, bt + 84, R, bt + 84);
+    T("Receiver's Signature", 452, bb - 8, 8, false, "center");
+  }
+ 
+  g.strokeStyle = COL; g.lineWidth = 1.4;
+  g.strokeRect(L, top, R - L, bb - top);
+
+  // Payment box: bank details + UPI QR for the amount still to be paid (bills only)
+  const amt = payAmount(doc);
+  if (!Q && amt > 0 && hasPay(s, amt)) {
+    const py = bb + 12, ph = 118;
+    g.lineWidth = 0.8; g.strokeRect(L, py, R - L, ph);
+    T("PAY ONLINE", L + 8, py + 16, 9, true, "left", COL);
+    let ly = py + 32;
+    const line = (a, b) => { T(a, L + 8, ly, 8, true); T(b, L + 75, ly, 8.5); ly += 14; };
+    if (upiOk(s, amt)) line("UPI ID", s.upiId);
+    if (s.bankAcc) {
+      line("A/c Name", s.bankHolder || s.companyName); if (s.bankName) line("Bank", s.bankName);
+      line("A/c No.", s.bankAcc); if (s.bankIfsc) line("IFSC", s.bankIfsc);
+    }
+    if (upiOk(s, amt)) {
+      try { QR.draw(g, upiLink(s.upiId, s.upiName || s.companyName, amt, "Bill " + docLabel(doc)), R - 104, py + 4, 96); } catch (e) {}
+      T("Scan to pay \u20B9" + money(amt), R - 56, py + ph - 6, 8, true, "center", COL);
+    }
+  }
+  return c;
+}
+ 
+// Smallest possible PDF: one A4 page holding the picture
+async function canvasToPdf(canvas) {
+  const jpgBlob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92));
+  const jpg = new Uint8Array(await jpgBlob.arrayBuffer());
+  const enc = new TextEncoder();
+  const parts = [], offs = [];
+  let len = 0;
+  const add = d => { const b = typeof d === "string" ? enc.encode(d) : d; parts.push(b); len += b.length; };
+  add("%PDF-1.4\n");
+  offs[1] = len; add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  offs[2] = len; add("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+  offs[3] = len; add("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n");
+  offs[4] = len;
+  add("4 0 obj\n<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
+      " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n");
+  add(jpg); add("\nendstream\nendobj\n");
+  const content = "q 595 0 0 842 0 0 cm /Im0 Do Q";
+  offs[5] = len; add("5 0 obj\n<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream\nendobj\n");
+  const xref = len;
+  let x = "xref\n0 6\n0000000000 65535 f \n";
+  for (let i = 1; i <= 5; i++) x += String(offs[i]).padStart(10, "0") + " 00000 n \n";
+  add(x + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+  return new Blob(parts, { type: "application/pdf" });
+}
+ 
+async function docBlob(doc, type) {
+  const c = await drawDoc(doc, Store.getSettings());
+  if (type === "image") return new Promise(r => c.toBlob(r, "image/png"));
+  return canvasToPdf(c);
+}
+function docFileName(doc, type) {
+  return (doc.kind === "quote" ? "Quotation_" : "Invoice_") + docLabel(doc) + (type === "image" ? ".png" : ".pdf");
+}
+ 
+// Opens the phone share sheet (pick WhatsApp). On a computer it downloads the file.
+async function shareDoc(doc, type) {
+  const blob = await docBlob(doc, type);
+  const name = docFileName(doc, type);
+  const f = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: name }); } catch (e) {}
+  } else {
+    download(blob, name);
+  }
+}
+ 
+function waNumber(m) {
+  const d = String(m || "").replace(/\D/g, "");
+  if (d.length === 10) return "91" + d;
+  if (d.length === 11 && d[0] === "0") return "91" + d.slice(1);
+  return d;
+}
+ 
+// Downloads the PDF, then opens that customer's WhatsApp chat with a message.
+// A browser cannot attach the file by itself: tap the clip icon and pick the PDF.
+async function sendWhatsApp(doc, mobile) {
+  const num = waNumber(mobile);
+  if (num.length < 11) { alert("Please enter a valid mobile number"); return; }
+  const s = Store.getSettings();
+  download(await docBlob(doc, "pdf"), docFileName(doc, "pdf"));
+  const what = doc.kind === "quote" ? "quotation" : "bill";
+  const text = "Hello " + doc.customerName + ", here is your " + what + " " + docLabel(doc) +
+    " for \u20B9" + money(docTotal(doc)) + " from " + s.companyName + ". Thank you!" +
+    (doc.kind !== "quote" && payAmount(doc) > 0 && hasPay(s, payAmount(doc)) ? "\n\nPay Now (\u20B9" + money(payAmount(doc)) + "): " + payPageLink(doc, s) : "");
+  setTimeout(() => { location.href = "https://wa.me/" + num + "?text=" + encodeURIComponent(text); }, 800);
+}
