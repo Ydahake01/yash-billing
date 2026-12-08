@@ -33,6 +33,7 @@ table{width:100%;text-align:left;font-size:15px}td{padding:5px 0}td:first-child{
     <table id="bank"></table>
   </div>
 </main>
+<script src="pay-details.js"></script>
 <script>
 const QR = (function () {
   const ECC = [10,16,26,18,24,16,18,22,22,26], BLK = [1,1,1,2,2,4,4,4,5,5];
@@ -118,21 +119,23 @@ const QR = (function () {
   return { make, draw };
 })();
 const q = new URLSearchParams(location.search), $ = x => document.getElementById(x);
-const amount = parseFloat(q.get("a")) || 0, upi = (q.get("u") || "").trim();
-$("co").textContent = q.get("co") || "Pay Bill";
-$("info").textContent = "Bill " + (q.get("b") || "") + (q.get("c") ? " for " + q.get("c") : "");
-$("amt").textContent = "\u20B9 " + (Number.isInteger(amount) ? amount : amount.toFixed(2));
-if (/^[\w.\-]+@[\w.\-]+$/.test(upi) && amount > 0 && amount <= 1999) {
-  const link = "upi://pay?pa=" + upi + "&pn=" + encodeURIComponent(q.get("pn") || q.get("co") || "") + "&am=" + amount.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Bill " + (q.get("b") || ""));
+const P = typeof PAY === "undefined" ? {} : PAY;
+const amount = parseFloat(q.get("a")) || 0, bill = (q.get("b") || "").replace(/[^\w-]/g, "");
+$("co").textContent = P.company || "Pay Bill";
+$("info").textContent = bill ? "Bill B-" + bill : "";
+$("amt").textContent = amount > 0 ? "\u20B9 " + (Number.isInteger(amount) ? amount : amount.toFixed(2)) : "Invalid link";
+// UPI (Pay Now + QR) only up to 1999. Above that, pay to the bank account.
+if (/^[\w.\-]+@[\w.\-]+$/.test(P.upiId || "") && amount > 0 && amount <= 1999) {
+  const link = "upi://pay?pa=" + P.upiId + "&pn=" + encodeURIComponent(P.upiName || P.company || "") + "&am=" + amount.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Bill B-" + bill);
   $("pay").href = link; $("upibox").style.display = "block";
   try { QR.draw($("qr").getContext("2d"), link, 0, 0, 240); } catch (e) { $("qr").style.display = "none"; }
 }
-if (q.get("ba")) {
+if (P.bankAcc && amount > 0) {
   $("bankbox").style.display = "block";
-  [["A/c Name", "bh"], ["Bank", "bn"], ["A/c No.", "ba"], ["IFSC", "bi"]].forEach(([l, k]) => {
-    if (!q.get(k)) return;
+  [["A/c Name", "bankHolder"], ["Bank", "bankName"], ["A/c No.", "bankAcc"], ["IFSC", "bankIfsc"]].forEach(([l, k]) => {
+    if (!P[k]) return;
     const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
-    a.textContent = l; b.textContent = q.get(k); b.style.fontWeight = "bold"; tr.append(a, b); $("bank").appendChild(tr);
+    a.textContent = l; b.textContent = P[k]; b.style.fontWeight = "bold"; tr.append(a, b); $("bank").appendChild(tr);
   });
 }
 </script>
