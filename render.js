@@ -94,11 +94,8 @@ function upiLink(id, name, amount, note) {
 const UPI_MAX = 1999;
 function upiOk(s, amt) { return !!s.upiId && amt > 0 && amt <= UPI_MAX; }
 function hasPay(s, amt) { return upiOk(s, amt) || !!s.bankAcc; }
-function payPageLink(doc, s) {
-  const p = new URLSearchParams({ a: Number(payAmount(doc)).toFixed(2), b: docLabel(doc), c: doc.customerName, co: s.companyName });
-  if (upiOk(s, payAmount(doc))) { p.set("u", s.upiId); p.set("pn", s.upiName || s.companyName); }
-  if (s.bankAcc) { p.set("bh", s.bankHolder || s.companyName); p.set("bn", s.bankName); p.set("ba", s.bankAcc); p.set("bi", s.bankIfsc); }
-  return new URL("pay.html", location.href).href.split("?")[0] + "?" + p.toString();
+function payPageLink(doc) {
+  return new URL("pay.html", location.href).href.split("?")[0] + "?a=" + encodeURIComponent(money(payAmount(doc))) + "&b=" + doc.no;
 }
 
 function loadImg(src) {
@@ -304,6 +301,6 @@ async function sendWhatsApp(doc, mobile) {
   const what = doc.kind === "quote" ? "quotation" : "bill";
   const text = "Hello " + doc.customerName + ", here is your " + what + " " + docLabel(doc) +
     " for \u20B9" + money(docTotal(doc)) + " from " + s.companyName + ". Thank you!" +
-    (doc.kind !== "quote" && payAmount(doc) > 0 && hasPay(s, payAmount(doc)) ? "\n\nPay online (\u20B9" + money(payAmount(doc)) + "): " + payPageLink(doc, s) : "");
+    (doc.kind !== "quote" && payAmount(doc) > 0 && hasPay(s, payAmount(doc)) ? "\n\nPay Now (\u20B9" + money(payAmount(doc)) + "): " + payPageLink(doc, s) : "");
   setTimeout(() => { location.href = "https://wa.me/" + num + "?text=" + encodeURIComponent(text); }, 800);
 }
