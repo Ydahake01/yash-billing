@@ -185,7 +185,7 @@ async function drawDoc(doc, s) {
   // Total row
   g.fillStyle = SOFT; g.fillRect(L, y, R - L, 18);
   T("TOTAL", 325, y + 13, 9, true, "right");
-  T(money(doc.items.reduce((a, it) => a + (+it.qty || 0), 0)), 395, y + 13, 9, true, "right");
+  T(money(doc.items.filter(it => !it.bal).reduce((a, it) => a + (+it.qty || 0), 0)), 395, y + 13, 9, true, "right");
   T("\u20B9 " + money(docTotal(doc)), 560, y + 13, 9, true, "right", COL);
   y += 18; Ln(L, y, R, y);
   [70, 330, 400, 470].forEach(x => Ln(x, tableTop, x, y));
