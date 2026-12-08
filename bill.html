@@ -25,6 +25,7 @@
   <h3>Items</h3>
   <div id="items"></div>
   <button class="btn light" onclick="addItem()">+ Add item</button>
+  <button class="btn light" id="addbal" onclick="addBal()" style="display:none">+ Add previous balance</button>
   <div class="total" id="total"></div>
   <label><input type="checkbox" id="showrec" style="width:auto"> Show received amount and balance on bill</label>
   <div id="recbox">
@@ -80,7 +81,22 @@ function drawItems() {
   });
 }
 function addItem() { doc.items.push({ name: "", qty: 1, unit: "PCS", rate: "" }); drawItems(); }
-function rmItem(i) { doc.items.splice(i, 1); drawItems(); totals(); }
+function rmItem(i) { doc.items.splice(i, 1); drawItems(); totals(); balBtn(); }
+// Customer's old unpaid amount (not counting this bill itself) can be added as a "Previous Balance" line
+function prevDue() {
+  const c = Lists.find("customers", $("cust").value); if (!c) return 0;
+  let due = custStats(c).due;
+  const old = Store.getDoc(KIND, doc.id);
+  if (old && old.customerId === c.id) due -= docSale(old) - (+old.received || 0);
+  return Math.round(due * 100) / 100;
+}
+function balBtn() { $("addbal").style.display = prevDue() > 0 && !doc.items.some(i => i.bal) ? "block" : "none"; }
+function addBal() {
+  const d = prevDue(); if (d <= 0) return;
+  const line = { name: "Previous Balance", qty: 1, unit: "", rate: d, bal: true };
+  if (doc.items.length === 1 && !String(doc.items[0].name).trim() && !doc.items[0].rate) doc.items[0] = line; else doc.items.push(line);
+  drawItems(); totals(); balBtn();
+}
 function totals() {
   const t = docTotal(doc);
   $("total").textContent = "Total: \u20B9" + money(t);
@@ -139,6 +155,7 @@ function pick() {
   doc.customerId = c ? c.id : "";
   if (c) { $("name").value = c.name; $("mobile").value = c.mobile || ""; }
   $("dueinfo").textContent = c ? "Balance due from this customer: \u20B9" + money(custStats(c).due) : "";
+  balBtn();
 }
 // Picking a product fills its rate and links the item to stock
 function pickProd(i, v) {
@@ -149,6 +166,7 @@ function pickProd(i, v) {
 fill();
 if (isNew && pre) { $("cust").value = pre; pick(); }
 else { $("cust").value = doc.customerId || ""; const c = Lists.find("customers", $("cust").value); if (c) $("dueinfo").textContent = "Balance due from this customer: \u20B9" + money(custStats(c).due); }
+balBtn();
 </script>
 </body>
 </html>
