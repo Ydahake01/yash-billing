@@ -12,7 +12,9 @@ const DEFAULT_SETTINGS = {
   nextInvoiceNumber: 1,
   nextQuoteNumber: 1,
   pin: "",
-  themeColor: "#0b2a5b"   // bill color, chosen in Settings
+  themeColor: "#0b2a5b",  // bill color, chosen in Settings
+  upiId: "", upiName: "",  // UPI payment (QR + pay link on bills)
+  bankHolder: "", bankName: "", bankAcc: "", bankIfsc: ""  // bank details shown on bills
 };
 const KEY = { bill: "yb_bills", quote: "yb_quotes" };
 const COUNTER = { bill: "nextInvoiceNumber", quote: "nextQuoteNumber" };
