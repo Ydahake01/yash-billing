@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a5b">
+<title>Investment</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">&larr; Home</a><h1>Investment</h1></header>
+<main>
+<div class="card total" id="sum"></div>
+<div class="card">
+ <label>Date</label><input id="d" type="date">
+ <label>Amount</label><input id="a" type="number" inputmode="decimal">
+ <label>Details (like machine, deposit)</label><input id="w">
+ <button class="btn" onclick="add()">Save investment</button>
+</div>
+<div id="list"></div>
+</main>
+<script src="store.js"></script>
+<script>
+const $ = x => document.getElementById(x);
+$("d").value = todayISO();
+function show() {
+ const l = Lists.get("investments").sort((a, b) => b.date.localeCompare(a.date));
+ $("sum").textContent = "Total investment: ₹" + money(l.reduce((a, e) => a + e.amount, 0));
+ $("list").innerHTML = l.map(e => '<div class="card bill-card"><div class="info"><div class="no">' + esc(e.what || "Investment") + '</div><div class="small">' + e.date.split("-").reverse().join("/") +
+ '</div></div><b>₹' + money(e.amount) + '</b><button class="btn red" style="width:auto" onclick="del(\'' + e.id + '\')">×</button></div>').join("");
+}
+function add() {
+ const amount = Number($("a").value);
+ if (!amount) { alert("Enter the amount"); return; }
+ Lists.save("investments", { id: "i" + Date.now(), date: $("d").value || todayISO(), amount, what: $("w").value.trim() });
+ $("a").value = $("w").value = "";
+ show();
+}
+function del(id) { if (confirm("Delete this investment?")) { Lists.del("investments", id); show(); } }
+show();
+</script>
+</body>
+</html>
