@@ -224,7 +224,6 @@ async function drawDoc(doc, s) {
  T("PAY ONLINE", L + 8, py + 18, 10, true, "left", COL);
  let ly = py + 40;
  const line = (a, b) => { T(a, L + 8, ly, 9, true); T(b, L + 75, ly, 9.5); ly += 17; };
- if (upi) line("UPI ID", upi.id);
  if (s.bankAcc) {
  line("A/c Name", s.bankHolder || s.companyName); if (s.bankName) line("Bank", s.bankName);
  line("A/c No.", s.bankAcc); if (s.bankIfsc) line("IFSC", s.bankIfsc);
