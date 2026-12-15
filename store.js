@@ -1,78 +1,83 @@
 // store.js - everything is saved on this phone (localStorage). No internet needed.
 // Bills and quotations are kept completely separate, each with its own list and its own numbering.
 const DEFAULT_SETTINGS = {
-  companyName: "Yash Enterprises",
-  brandName: "YASH BEVERAGES",
-  address: "Opposite ZP school, At post Ratnara, Gondia, Gondia, Maharashtra, 441614",
-  mobile: "7744057626",
-  terms: "1. Goods once sold will not be taken back or exchanged.\n2. Transportation charges from customer.",
-  quoteTerms: "1. This quotation is valid until the date shown.\n2. Prices are as per the quantity mentioned.",
-  logo: "",
-  signature: "",
-  nextInvoiceNumber: 1,
-  nextQuoteNumber: 1,
-  pin: "",
-  themeColor: "#0b2a5b",  // bill color, chosen in Settings
-  upiId: "", upiName: "",  // UPI payment (QR + pay link on bills)
-  bankHolder: "", bankName: "", bankAcc: "", bankIfsc: ""  // bank details shown on bills
+   companyName: "Yash Enterprises",
+   brandName: "YASH BEVERAGES",
+   address: "Opposite ZP school, At post Ratnara, Gondia, Gondia, Maharashtra, 441614",
+   mobile: "7744057626",
+   terms: "1. Goods once sold will not be taken back or exchanged.\n2. Transportation charges from customer.",
+   quoteTerms: "1. This quotation is valid until the date shown.\n2. Prices are as per the quantity mentioned.",
+   logo: "",
+   signature: "",
+   nextInvoiceNumber: 1,
+   nextQuoteNumber: 1,
+   pin: "",
+   themeColor: "#0b2a5b", // bill color, chosen in Settings
+   upiId: "", upiName: "", // UPI payment (QR + pay link on bills)
+   personalUpi: "", personalName: "",
+ bankHolder: "", bankName: "", bankAcc: "", bankIfsc: "" // bank details shown on bills
 };
 const KEY = { bill: "yb_bills", quote: "yb_quotes" };
 const COUNTER = { bill: "nextInvoiceNumber", quote: "nextQuoteNumber" };
- 
 const Store = {
   getSettings() {
-    const s = JSON.parse(localStorage.getItem("yb_settings") || "null");
-    return Object.assign({}, DEFAULT_SETTINGS, s || {});
+     const s = JSON.parse(localStorage.getItem("yb_settings") || "null");
+     return Object.assign({}, DEFAULT_SETTINGS, s || {});
   },
   saveSettings(s) { localStorage.setItem("yb_settings", JSON.stringify(s)); },
- 
   // kind is "bill" or "quote"
   getDocs(kind) { return JSON.parse(localStorage.getItem(KEY[kind]) || "[]"); },
   getDoc(kind, id) { return this.getDocs(kind).find(d => d.id === id) || null; },
   // Saves a new document or updates an old one. The number counter moves up automatically.
   saveDoc(kind, doc) {
     doc.kind = kind;
-    if (kind === "bill") { const old = this.getDoc("bill", doc.id); if (old) applyStock(old.items, 1); applyStock(doc.items, -1); }
-    const list = this.getDocs(kind);
-    const i = list.findIndex(d => d.id === doc.id);
-    if (i >= 0) list[i] = doc; else list.push(doc);
-    localStorage.setItem(KEY[kind], JSON.stringify(list));
-    const s = this.getSettings();
-    if (doc.no >= s[COUNTER[kind]]) {
-      s[COUNTER[kind]] = doc.no + 1;
-      this.saveSettings(s);
-    }
+     if (kind === "bill") { const old = this.getDoc("bill", doc.id); if (old) applyStock(old.items, 1); applyStock(doc.items, -1); }
+     const list = this.getDocs(kind);
+     const i = list.findIndex(d => d.id === doc.id);
+     if (i >= 0) list[i] = doc; else list.push(doc);
+     localStorage.setItem(KEY[kind], JSON.stringify(list));
+     const s = this.getSettings();
+     if (doc.no >= s[COUNTER[kind]]) {
+       s[COUNTER[kind]] = doc.no + 1;
+       this.saveSettings(s);
+     }
   },
   deleteDoc(kind, id) {
-    if (kind === "bill") { const old = this.getDoc("bill", id); if (old) applyStock(old.items, 1); }
-    localStorage.setItem(KEY[kind], JSON.stringify(this.getDocs(kind).filter(d => d.id !== id)));
+     if (kind === "bill") { const old = this.getDoc("bill", id); if (old) applyStock(old.items, 1); }
+     localStorage.setItem(KEY[kind], JSON.stringify(this.getDocs(kind).filter(d => d.id !== id)));
   },
- 
   exportAll() {
-    const data = { settings: this.getSettings(), bills: this.getDocs("bill"), quotes: this.getDocs("quote"),
-      customers: Lists.get("customers"), products: Lists.get("products"), expenses: Lists.get("expenses") };
-    download(new Blob([JSON.stringify(data)], { type: "application/json" }),
-      "yash-billing-backup-" + new Date().toISOString().slice(0, 10) + ".json");
+     const data = { settings: this.getSettings(), bills: this.getDocs("bill"), quotes: this.getDocs("quote"),
+       customers: Lists.get("customers"), products: Lists.get("products"), expenses: Lists.get("expenses"), investments: Lists.get("investments") };
+     download(new Blob([JSON.stringify(data)], { type: "application/json" }),
+       "yash-billing-backup-" + new Date().toISOString().slice(0, 10) + ".json");
   },
   importAll(text) {
-    const data = JSON.parse(text);
-    if (data.settings) this.saveSettings(data.settings);
-    if (data.bills) localStorage.setItem(KEY.bill, JSON.stringify(data.bills));
-    if (data.quotes) localStorage.setItem(KEY.quote, JSON.stringify(data.quotes));
-    ["customers", "products", "expenses"].forEach(k => { if (data[k]) Lists.set(k, data[k]); });
+     const data = JSON.parse(text);
+     if (data.settings) this.saveSettings(data.settings);
+     if (data.bills) localStorage.setItem(KEY.bill, JSON.stringify(data.bills));
+     if (data.quotes) localStorage.setItem(KEY.quote, JSON.stringify(data.quotes));
+     ["customers", "products", "expenses", "investments"].forEach(k => { if (data[k]) Lists.set(k, data[k]); });
   }
 };
- 
 function esc(t) {
   return String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
-function docTotal(doc) {
-  return doc.items.reduce((sum, it) => sum + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
+const r2 = n => Math.round(n * 100) / 100;
+// Subtotal -> discount -> GST -> previous balance (old "bal" lines are counted as previous balance)
+function calc(doc) {
+ const amt = it => (Number(it.qty) || 0) * (Number(it.rate) || 0);
+ const subtotal = r2(doc.items.reduce((a, it) => it.bal ? a : a + amt(it), 0));
+ const prev = r2(doc.items.reduce((a, it) => it.bal ? a + amt(it) : a, Number(doc.prev) || 0));
+ const d = Number(doc.disc) || 0;
+ const disc = r2(Math.min(subtotal, doc.discType === "%" ? subtotal * d / 100 : d));
+ const gst = r2((subtotal - disc) * (Number(doc.gst) || 0) / 100);
+ const sale = r2(subtotal - disc + gst);
+ return { subtotal, disc, gst, prev, sale, total: r2(sale + prev) };
 }
-// Sales amount of a bill: the carried-over "Previous Balance" line is not a new sale
-function docSale(doc) {
-  return doc.items.reduce((sum, it) => it.bal ? sum : sum + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
-}
+function docTotal(doc) { return calc(doc).total; }
+// Sales amount of a bill: previous balance is not a new sale
+function docSale(doc) { return calc(doc).sale; }
 function money(n) {
   n = Number(n) || 0;
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
@@ -95,32 +100,29 @@ function fileToDataUrl(file, max = 400) {
   return new Promise(resolve => {
     const r = new FileReader();
     r.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const k = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement("canvas");
-        c.width = img.width * k; c.height = img.height * k;
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL("image/png"));
-      };
-      img.src = r.result;
+       const img = new Image();
+       img.onload = () => {
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = img.width * k; c.height = img.height * k;
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/png"));
+       };
+       img.src = r.result;
     };
     r.readAsDataURL(file);
   });
 }
- 
 // ---- Customers, products and expenses: simple saved lists ----
 const Lists = {
-  get(k) { return JSON.parse(localStorage.getItem("yb_" + k) || "[]"); },
-  set(k, v) { localStorage.setItem("yb_" + k, JSON.stringify(v)); },
-  save(k, item) { const l = this.get(k); const i = l.findIndex(x => x.id === item.id); if (i >= 0) l[i] = item; else l.push(item); this.set(k, l); },
-  del(k, id) { this.set(k, this.get(k).filter(x => x.id !== id)); },
-  find(k, id) { return this.get(k).find(x => x.id === id) || null; }
+   get(k) { return JSON.parse(localStorage.getItem("yb_" + k) || "[]"); },
+   set(k, v) { localStorage.setItem("yb_" + k, JSON.stringify(v)); },
+   save(k, item) { const l = this.get(k); const i = l.findIndex(x => x.id === item.id); if (i >= 0) l[i] = item; else l.push(item); this.set(k, l); },
+   del(k, id) { this.set(k, this.get(k).filter(x => x.id !== id)); },
+   find(k, id) { return this.get(k).find(x => x.id === id) || null; }
 };
- 
 // B-1, B-2 for bills and C-1, C-2 for quotations
 function docLabel(d) { return (d.kind === "quote" ? "C-" : "B-") + d.no; }
- 
 // Bills take items out of stock (only items picked from the product list have a pid)
 function applyStock(items, sign) {
   const list = Lists.get("products");
@@ -131,7 +133,6 @@ function applyStock(items, sign) {
   Lists.set("products", list);
 }
 function lowStock() { return Lists.get("products").filter(p => (+p.low || 0) > 0 && (+p.stock || 0) <= +p.low); }
- 
 // Customer account: total sold, money received, balance due (quotations are not counted)
 function custStats(c) {
   const bills = Store.getDocs("bill").filter(b => b.customerId === c.id);
@@ -139,7 +140,6 @@ function custStats(c) {
   const paid = bills.reduce((a, b) => a + (+b.received || 0), 0) + (c.payments || []).reduce((a, p) => a + (+p.amount || 0), 0);
   return { bills, total, paid, due: total - paid };
 }
- 
 // Bill colour: you can type 0B2A5B or 11,42,91. Empty = a dark colour picked automatically.
 const AUTO = ["#0b2a5b", "#14532d", "#7f1d1d", "#4c1d95", "#134e4a", "#9a3412", "#1e3a8a", "#831843"];
 function parseColor(t) {
@@ -154,13 +154,11 @@ function custColor(c) {
   const n = c && c.name || "";
   return parseColor(c && c.color) || AUTO[[...n].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AUTO.length];
 }
- 
 function todayISO() {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 function isoOf(dmy) { const p = String(dmy).split("/"); return p.length === 3 ? p[2] + "-" + p[1] + "-" + p[0] : ""; }
- 
 // PIN lock: asks for the 4-digit PIN each time the app is opened
 (function () {
   const s = Store.getSettings();
@@ -175,6 +173,5 @@ function isoOf(dmy) { const p = String(dmy).split("/"); return p.length === 3 ? 
     i.focus();
   });
 })();
- 
 // Makes the app installable and usable with no internet
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

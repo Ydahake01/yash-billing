@@ -11,27 +11,33 @@
 <body>
 <header><a href="index.html">&larr; Back</a><h1 id="head">New Quotation</h1></header>
 <main>
-  <div class="row">
-    <div><label>Quotation No. (C-)</label><input id="no" type="number"></div>
-    <div><label>Date</label><input id="date"></div>
-    <div><label>Valid Until</label><input id="due"></div>
-  </div>
-  <label>Customer (choose from list, or type the name below)</label>
-  <select id="cust" onchange="pick()" style="width:100%;padding:11px;margin:4px 0 10px;border:1px solid #d5dbe7;border-radius:8px;font-size:16px;background:#fff"><option value="">- Choose customer -</option></select>
-  <label>Customer Name</label><input id="name">
-  <label>Customer Mobile (you can change it)</label><input id="mobile" type="tel">
-  <datalist id="plist"></datalist>
-  <h3>Items</h3>
-  <div id="items"></div>
-  <button class="btn light" onclick="addItem()">+ Add item</button>
-  <div class="total" id="total"></div>
-  <button class="btn gold" onclick="save()">Save Quotation</button>
-  <div class="row">
-    <button class="btn light" onclick="share('pdf')">Share PDF</button>
-    <button class="btn light" onclick="share('image')">Share Image</button>
-  </div>
-  <button class="btn green" onclick="wa()">Send on WhatsApp</button>
-  <button class="btn red" id="del" onclick="del()">Delete Quotation</button>
+   <div class="row">
+     <div><label>Quotation No. (C-)</label><input id="no" type="number"></div>
+     <div><label>Date</label><input id="date"></div>
+     <div><label>Valid Until</label><input id="due"></div>
+   </div>
+   <label>Customer (choose from list, or type the name below)</label>
+   <select id="cust" onchange="pick()" style="width:100%;padding:11px;margin:4px 0 10px;border:1px solid #d5dbe7;border-radius:8px;font-size:16px;background:#fff"><option value="">- Choose customer -</option></select>
+   <label>Customer Name</label><input id="name">
+   <label>Customer Mobile (you can change it)</label><input id="mobile" type="tel">
+   <datalist id="plist"></datalist>
+   <h3>Items</h3>
+   <div id="items"></div>
+   <button class="btn light" onclick="addItem()">+ Add item</button>
+   
+ <label><input type="checkbox" id="dOn" style="width:auto"> Discount</label>
+ <div id="dBox" class="row"><input id="disc" type="number" inputmode="decimal" placeholder="Discount"><select id="dType"><option value="Rs">₹</option><option>%</option></select></div>
+ <label style="display:block"><input type="checkbox" id="gOn" style="width:auto"> GST</label>
+ <div id="gBox"><input id="gst" type="number" inputmode="decimal" placeholder="GST %"></div>
+ <div id="sumx"></div>
+ <div class="total" id="total"></div>
+   <button class="btn gold" onclick="save()">Save Quotation</button>
+   <div class="row">
+     <button class="btn light" onclick="share('pdf')">Share PDF</button>
+     <button class="btn light" onclick="share('image')">Share Image</button>
+   </div>
+   <button class="btn green" onclick="wa()">Send on WhatsApp</button>
+   <button class="btn red" id="del" onclick="del()">Delete Quotation</button>
 </main>
 <script src="store.js"></script>
 <script src="render.js"></script>
@@ -43,11 +49,10 @@ const id = new URLSearchParams(location.search).get("id");
 let doc = id ? Store.getDoc(KIND, id) : null;
 const isNew = !doc;
 if (isNew) doc = {
-  id: "q" + Date.now(), kind: KIND, no: s.nextQuoteNumber, customerId: "", customerName: "", customerMobile: "",
-  date: todayStr(), due: todayStr(15),
-  items: [{ name: "", qty: 1, unit: "PCS", rate: "" }]
+   id: "q" + Date.now(), kind: KIND, no: s.nextQuoteNumber, customerId: "", customerName: "", customerMobile: "",
+   date: todayStr(), due: todayStr(15),
+   items: [{ name: "", qty: 1, unit: "PCS", rate: "" }]
 };
- 
 function fill() {
   $("head").textContent = isNew ? "New Quotation" : "Edit Quotation " + docLabel(doc);
   $("no").value = doc.no; $("date").value = doc.date; $("due").value = doc.due;
@@ -62,7 +67,9 @@ function drawItems() {
     const d = document.createElement("div");
     d.className = "item-card";
     d.innerHTML =
-      '<label>Item (pick from list or type)</label><input list="plist" value="' + esc(it.name) + '" oninput="doc.items[' + i + '].name=this.value" onchange="pickProd(' + i + ',this.value)">' +
+      '<label>Item (choose from list, or type the name below)</label><select onchange="pickProd(' + i + ',this.value)"><option value="">- Choose item -</option>' +
+ Lists.get("products").map(p => '<option' + (p.name === it.name ? " selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select>' +
+ '<input placeholder="Item name" value="' + esc(it.name) + '" oninput="doc.items[' + i + '].name=this.value;delete doc.items[' + i + '].pid">' +
       '<div class="row">' +
       '<div><label>Qty</label><input type="number" inputmode="decimal" value="' + esc(it.qty) + '" oninput="doc.items[' + i + '].qty=this.value;totals()"></div>' +
       '<div><label>Unit</label><input value="' + esc(it.unit) + '" oninput="doc.items[' + i + '].unit=this.value"></div>' +
@@ -74,8 +81,16 @@ function drawItems() {
 }
 function addItem() { doc.items.push({ name: "", qty: 1, unit: "PCS", rate: "" }); drawItems(); }
 function rmItem(i) { doc.items.splice(i, 1); drawItems(); totals(); }
-function totals() { $("total").textContent = "Total: \u20B9" + money(docTotal(doc)); }
- 
+function sumLines() {
+ const k = calc(doc), l = [];
+ if (k.disc) l.push("Discount: - ₹" + money(k.disc));
+ if (k.gst) l.push("GST: ₹" + money(k.gst));
+ if (k.prev) l.push("Previous Balance: ₹" + money(k.prev));
+ if (l.length) l.unshift("Subtotal: ₹" + money(k.subtotal));
+ $("sumx").innerHTML = l.join("<br>");
+}
+function totals() {
+ sumLines(); $("total").textContent = "Total: ₹" + money(docTotal(doc)); }
 // Reads every field back into the quotation
 function collect() {
   doc.no = Number($("no").value) || s.nextQuoteNumber;
@@ -125,12 +140,31 @@ function pick() {
 // Picking a product fills its rate and links the item to stock
 function pickProd(i, v) {
   const p = Lists.get("products").find(x => x.name.toLowerCase() === String(v).trim().toLowerCase());
-  if (p) { doc.items[i].name = p.name; doc.items[i].pid = p.id; if (!doc.items[i].rate) doc.items[i].rate = p.rate; drawItems(); totals(); }
+  if (p) { doc.items[i].name = p.name; doc.items[i].pid = p.id; doc.items[i].rate = p.rate; drawItems(); totals(); }
   else delete doc.items[i].pid;
 }
+// Discount and GST
+function extras() {
+ doc.disc = $("dOn").checked ? Number($("disc").value) || 0 : 0; doc.discType = $("dType").value;
+ doc.gst = $("gOn").checked ? Number($("gst").value) || 0 : 0;
+ $("dBox").style.display = $("dOn").checked ? "flex" : "none";
+ $("gBox").style.display = $("gOn").checked ? "block" : "none";
+ totals();
+}
+$("disc").value = doc.disc || ""; $("dType").value = doc.discType || "Rs"; $("gst").value = doc.gst || "";
+$("dOn").checked = !!doc.disc; $("gOn").checked = !!doc.gst;
+["dOn", "disc", "dType", "gOn", "gst"].forEach(x => $(x).oninput = $(x).onchange = extras);
+// Typing a saved mobile number selects that customer
+$("mobile").oninput = () => {
+ const n = v => String(v || "").replace(/\D/g, "").slice(-10), m = n($("mobile").value);
+ if (m.length < 10) return;
+ const c = Lists.get("customers").find(x => n(x.mobile) === m);
+ if (c && $("cust").value !== c.id) { const typed = $("mobile").value; $("cust").value = c.id; pick(); $("mobile").value = typed; }
+};
 fill();
+extras();
 if (isNew && pre) { $("cust").value = pre; pick(); }
-else { $("cust").value = doc.customerId || ""; const c = Lists.find("customers", $("cust").value);  }
+else { $("cust").value = doc.customerId || ""; const c = Lists.find("customers", $("cust").value); }
 </script>
 </body>
 </html>
