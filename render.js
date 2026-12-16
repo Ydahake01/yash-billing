@@ -168,22 +168,21 @@ async function drawDoc(doc, s) {
   if (Q) { T("Valid Until", 492, y + 14, 8, true); T(doc.due, 492, y + 28); }
   y += 48; Ln(L, y, R, y);
 
-  // Items table: S.NO | ITEMS | PCS | QTY | RATE | AMOUNT
+  // Items table: S.NO | ITEMS | QTY (packages) | RATE (per package) | AMOUNT
   const tableTop = y;
   g.fillStyle = COL; g.fillRect(L, y, R - L, 16);
   T("S.NO.", 50, y + 11, 8, true, "center", "#fff"); T("ITEMS", 75, y + 11, 8, true, "left", "#fff");
-  T("PCS", 260, y + 11, 8, true, "left", "#fff"); T("QTY.", 330, y + 11, 8, true, "left", "#fff");
-  T("RATE", 405, y + 11, 8, true, "left", "#fff"); T("AMOUNT", 475, y + 11, 8, true, "left", "#fff");
+  T("QTY.", 335, y + 11, 8, true, "left", "#fff"); T("RATE", 405, y + 11, 8, true, "left", "#fff"); T("AMOUNT", 475, y + 11, 8, true, "left", "#fff");
   y += 16; Ln(L, y, R, y);
   let ry = y;
   const rows = doc.items.filter(it => !it.bal);
   rows.forEach((it, i) => {
     ry += 15;
+    const pk = it.pk != null ? it.pk : it.qty, pr = it.pk != null ? it.prate : it.rate; // older bills have no package fields
     T(i + 1, 50, ry, 8.5, false, "center");
     T(it.name, 75, ry);
-    T(money(it.qty), 320, ry, 8.5, false, "right");
-    T(+it.per > 1 ? money(it.pk) + " x " + money(it.per) : money(it.pk), 395, ry, 8.5, false, "right");
-    T(money(it.rate), 465, ry, 8.5, false, "right");
+    T(money(pk) + " PKG", 395, ry, 8.5, false, "right");
+    T(money(pr), 465, ry, 8.5, false, "right");
     T(money(itemAmt(it)), 560, ry, 8.5, false, "right");
   });
 
@@ -195,18 +194,17 @@ async function drawDoc(doc, s) {
   y = Math.max(y + 230, ry + 16 + extra.length * 14);
   extra.forEach(([a, b], i) => {
     const ey = y - 6 - (extra.length - 1 - i) * 14;
-    T(a, 250, ey, 8.5, true, "right"); T("\u20B9 " + b, 560, ey, 8.5, false, "right");
+    T(a, 325, ey, 8.5, true, "right"); T("\u20B9 " + b, 560, ey, 8.5, false, "right");
   });
   Ln(L, y, R, y);
 
   // Total row
   g.fillStyle = SOFT; g.fillRect(L, y, R - L, 18);
-  T("TOTAL", 250, y + 13, 9, true, "right");
-  T(money(doc.items.filter(it => !it.bal).reduce((a, it) => a + (+it.qty || 0), 0)), 320, y + 13, 9, true, "right");
-  T(money(doc.items.filter(it => !it.bal).reduce((a, it) => a + (+it.pk || 0), 0)), 395, y + 13, 9, true, "right");
+  T("TOTAL", 325, y + 13, 9, true, "right");
+  T(money(doc.items.filter(it => !it.bal).reduce((a, it) => a + (+(it.pk != null ? it.pk : it.qty) || 0), 0)) + " PKG", 395, y + 13, 9, true, "right");
   T("\u20B9 " + money(docTotal(doc)), 560, y + 13, 9, true, "right", COL);
   y += 18; Ln(L, y, R, y);
-  [70, 255, 325, 400, 470].forEach(x => Ln(x, tableTop, x, y));
+  [70, 330, 400, 470].forEach(x => Ln(x, tableTop, x, y));
 
   // Received + balance: bills only (optional)
   if (!Q && doc.showReceived) {
