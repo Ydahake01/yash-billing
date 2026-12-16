@@ -48,7 +48,7 @@ const Store = {
   },
   exportAll() {
      const data = { settings: this.getSettings(), bills: this.getDocs("bill"), quotes: this.getDocs("quote"),
-       customers: Lists.get("customers"), products: Lists.get("products"), expenses: Lists.get("expenses"), investments: Lists.get("investments") };
+       customers: Lists.get("customers"), products: Lists.get("products"), expenses: Lists.get("expenses"), caps: Lists.get("caps"), investments: Lists.get("investments") };
      download(new Blob([JSON.stringify(data)], { type: "application/json" }),
        "yash-billing-backup-" + new Date().toISOString().slice(0, 10) + ".json");
   },
@@ -57,7 +57,7 @@ const Store = {
      if (data.settings) this.saveSettings(data.settings);
      if (data.bills) localStorage.setItem(KEY.bill, JSON.stringify(data.bills));
      if (data.quotes) localStorage.setItem(KEY.quote, JSON.stringify(data.quotes));
-     ["customers", "products", "expenses", "investments"].forEach(k => { if (data[k]) Lists.set(k, data[k]); });
+     ["customers", "products", "expenses", "caps", "investments"].forEach(k => { if (data[k]) Lists.set(k, data[k]); });
   }
 };
 function esc(t) {
@@ -130,13 +130,20 @@ function applyStock(items, sign) {
     const p = list.find(x => x.id === it.pid);
     if (p) {
  p.stock = (+p.stock || 0) + sign * (+it.qty || 0);
- const cap = p.capId && list.find(x => x.id === p.capId); // a bottle also uses the same number of caps
- if (cap) cap.stock = (+cap.stock || 0) + sign * (+it.qty || 0);
+ if (p.type === "Bottle") useCaps(sign * (+it.qty || 0)); // each bottle uses one cap, whatever its size
  }
   });
   Lists.set("products", list);
 }
-function lowStock() { return Lists.get("products").filter(p => (+p.low || 0) > 0 && (+p.stock || 0) <= +p.low); }
+// Caps are one shared stock for all bottle sizes
+function getCap() { const c = Lists.get("caps")[0] || {}; return Object.assign({ id: "cap", name: "Caps", stock: 0, low: 500, buys: [] }, c); }
+function saveCap(c) { Lists.set("caps", [c]); }
+function useCaps(n) { const c = getCap(); if (!c.buys.length) return; c.stock = (+c.stock || 0) + n; saveCap(c); }
+function lowStock() {
+ const l = Lists.get("products").filter(p => (+p.low || 0) > 0 && (+p.stock || 0) <= +p.low), c = getCap();
+ if (c.buys.length && (+c.low || 0) > 0 && (+c.stock || 0) <= +c.low) l.push({ name: "Caps", stock: c.stock });
+ return l;
+}
 // Customer account: total sold, money received, balance due (quotations are not counted)
 function custStats(c) {
   const bills = Store.getDocs("bill").filter(b => b.customerId === c.id);
@@ -177,5 +184,46 @@ function isoOf(dmy) { const p = String(dmy).split("/"); return p.length === 3 ? 
     i.focus();
   });
 })();
+// Older versions kept the cap as a separate item: merge it into its bottle, purchase by purchase
+function migrateStock() {
+ const l = Lists.get("products");
+ if (!l.some(p => p.capId)) return;
+ l.filter(p => p.capId).forEach(p => {
+ const c = l.find(x => x.id === p.capId);
+ p.capStock = c ? +c.stock || 0 : 0; p.capCost = c ? +c.cost || 0 : 0;
+ p.buys = p.buys || [];
+ ((c && c.buys) || []).forEach(cb => {
+ const m = p.buys.find(b => b.date === cb.date && b.capQty == null);
+ if (m) m.capQty = cb.qty; else p.buys.push({ date: cb.date, qty: 0, capQty: cb.qty, supplier: cb.supplier });
+ });
+ p.buys.forEach((b, i) => { b.id = b.id || "u" + Date.now() + i; if (b.capQty == null) b.capQty = 0; });
+ delete p.capId;
+ if (c) l.splice(l.indexOf(c), 1);
+ });
+ Lists.set("products", l);
+}
+migrateStock();
+// Caps that were kept inside each bottle move into the one shared Caps stock
+function migrateCaps() {
+ const l = Lists.get("products"), cap = getCap(), ex = Lists.get("expenses");
+ let changed = false;
+ l.forEach(p => {
+ if (!(p.capStock != null || p.capCost != null || (p.buys || []).some(b => b.capQty != null))) return;
+ changed = true;
+ cap.stock = (+cap.stock || 0) + (+p.capStock || 0);
+ (p.buys || []).forEach((b, i) => {
+ if (+b.capQty > 0) {
+ const k = { id: "k" + Date.now() + i + p.id, date: b.date, qty: +b.capQty, cost: +p.capCost || 0, supplier: b.supplier, expIds: [] };
+ const e = ex.find(x => x.note === "Added from Stock" && x.date === b.date && x.what === p.name + " cap x " + b.capQty);
+ if (e) { k.expIds.push(e.id); b.expIds = (b.expIds || []).filter(j => j !== e.id); }
+ cap.buys.push(k); b.capBuyId = k.id;
+ }
+ delete b.capQty;
+ });
+ delete p.capStock; delete p.capCost;
+ });
+ if (changed) { Lists.set("products", l); saveCap(cap); }
+}
+migrateCaps();
 // Makes the app installable and usable with no internet
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

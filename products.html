@@ -58,8 +58,7 @@ function pickSaved() {
  if (!p) return;
  $("pn").value = p.name; $("pt").value = p.type || "Other"; $("pr").value = p.rate || ""; $("pc").value = p.cost || "";
  $("pl").value = p.low || 0; $("sn").value = p.supplier || ""; $("sp").value = p.sphone || "";
- const c = p.capId && Lists.find("products", p.capId);
- $("cc").value = c ? c.cost || "" : "";
+ const k = getCap().buys.slice(-1)[0]; $("cc").value = k ? k.cost || "" : "";
  capBox();
 }
 function reset() {
@@ -69,52 +68,114 @@ function reset() {
  $("pl").value = 200; $("pt").value = "Other"; $("pd").value = todayISO(); $("sel").value = "";
  capBox(); fillSel();
 }
+const X = (a, b) => '<button onclick="' + a + "('" + b + '\')" style="border:none;background:none;color:#c0392b;font-size:18px">&times;</button>';
 function show() {
- const box = $("list");
+ const box = $("list"), cap = getCap(), capLow = (+cap.low || 0) > 0 && (+cap.stock || 0) <= +cap.low;
  box.innerHTML = "";
+ if (cap.buys.length) {
+ const d = document.createElement("div");
+ d.className = "card";
+ d.innerHTML = '<div class="no" style="font-weight:bold">Caps <span class="small">(one stock for all bottle sizes)</span></div>' +
+ '<div style="font-weight:bold;color:' + (capLow ? "#c0392b" : "#128c7e") + '">Stock: ' + money(cap.stock) + (capLow ? " - LOW, order now" : "") + "</div>" +
+ cap.buys.slice().reverse().map(k => '<div class="small" style="display:flex;gap:6px;align-items:center"><span style="flex:1">' + dmy(k.date) + ": " + money(k.qty) + " caps at \u20B9" + money(k.cost) +
+ (k.supplier ? " from " + esc(k.supplier) : "") + "</span>" + X("delCap", k.id) + "</div>").join("") +
+ '<div class="row"><button class="btn light" onclick="addCaps()">+ Caps</button><button class="btn light" onclick="fixCaps()">Fix count</button><button class="btn light" onclick="warnCaps()">Warn at ' + money(cap.low) + "</button></div>";
+ box.appendChild(d);
+ }
  Lists.get("products").sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
- const low = (+p.low || 0) > 0 && (+p.stock || 0) <= +p.low, b = p.buys || [];
+ const low = (+p.low || 0) > 0 && (+p.stock || 0) <= +p.low, bt = p.type === "Bottle";
  const d = document.createElement("div");
  d.className = "card";
  d.innerHTML = '<div class="no" style="font-weight:bold">' + esc(p.name) + ' <span class="small">(' + esc(p.type || "Other") + ")</span></div>" +
  '<div class="small">Selling \u20B9' + money(p.rate) + " - Buying \u20B9" + money(p.cost) + (p.supplier ? " - From: " + esc(p.supplier) + " " + esc(p.sphone || "") : "") + "</div>" +
  '<div style="font-weight:bold;color:' + (low ? "#c0392b" : "#128c7e") + '">Stock: ' + money(p.stock) + (low ? " - LOW, order now" : "") + "</div>" +
- b.slice(-3).reverse().map(x => '<div class="small">' + dmy(x.date) + ": " + money(x.qty) + " pcs" + (x.supplier ? " from " + esc(x.supplier) : "") + "</div>").join("") +
+ (p.buys || []).slice().reverse().map(x => {
+ const k = cap.buys.find(c => c.id === x.capBuyId);
+ return '<div class="small" style="display:flex;gap:6px;align-items:center"><span style="flex:1">' + dmy(x.date) + ": " + money(x.qty) + " pcs" +
+ (k ? " + " + money(k.qty) + " caps" : "") + (x.supplier ? " from " + esc(x.supplier) : "") + "</span>" + X("delBuy", p.id + "','" + x.id) + "</div>";
+ }).join("") +
  '<div class="row"><button class="btn light" onclick="edit(\'' + p.id + '\')">Edit</button>' +
  '<button class="btn light" onclick="fix(\'' + p.id + '\')">Fix count</button>' +
- '<button class="btn red" onclick="del(\'' + p.id + '\')">Delete</button></div>';
+ '<button class="btn red" onclick="del(\'' + p.id + '\')">Delete item</button></div>';
  box.appendChild(d);
  });
+}
+// Records an expense (quantity x price) under Material and returns its id
+function spend(what, q, cost, date, supplier, sphone) {
+ if (!q || !(+cost > 0)) return null;
+ const e = { id: "e" + Date.now() + Math.random().toString(36).slice(2, 6), date, amount: Math.round(q * cost * 100) / 100, cat: "Material",
+ what: what + " x " + q, supplier: supplier || "", sphone: sphone || "", note: "Added from Stock" };
+ Lists.save("expenses", e);
+ return e.id;
+}
+function addCapBuy(cap, date, qty, cost, supplier, sphone) {
+ const k = { id: "k" + Date.now() + Math.random().toString(36).slice(2, 5), date, qty, cost, supplier, expIds: [] };
+ const e = spend("Caps", qty, cost, date, supplier, sphone); if (e) k.expIds.push(e);
+ cap.stock = (+cap.stock || 0) + qty; cap.buys.push(k);
+ return k;
 }
 function save() {
  const name = $("pn").value.trim();
  if (!name) { alert("Name is required"); return; }
- const type = $("pt").value, qty = Number($("pq").value) || 0, date = $("pd").value || todayISO();
- const l = Lists.get("products"), same = x => x.name.toLowerCase() === name.toLowerCase();
- let p = l.find(x => x.id === editing) || l.find(same);
+ const type = $("pt").value, qty = Number($("pq").value) || 0, date = $("pd").value || todayISO(), bt = type === "Bottle";
+ const l = Lists.get("products");
+ let p = l.find(x => x.id === editing) || l.find(x => x.name.toLowerCase() === name.toLowerCase());
  if (!p) { p = { id: "p" + Date.now(), stock: 0 }; l.push(p); }
  Object.assign(p, { name, type, rate: Number($("pr").value) || 0, cost: Number($("pc").value) || 0, low: Number($("pl").value) || 0,
  supplier: $("sn").value.trim(), sphone: $("sp").value.trim() });
- p.stock = (+p.stock || 0) + qty;
- if (qty) (p.buys = p.buys || []).push({ date, qty, supplier: p.supplier });
- if (type === "Bottle") {
- const cq = $("cq").value === "" ? qty : Number($("cq").value) || 0;
- let c = l.find(x => x.id === p.capId);
- if (!c) { c = { id: "p" + (Date.now() + 1), type: "Cap", rate: 0, stock: 0 }; l.push(c); p.capId = c.id; }
- Object.assign(c, { name: name + " cap", cost: Number($("cc").value) || c.cost || 0, low: p.low, supplier: p.supplier, sphone: p.sphone });
- c.stock = (+c.stock || 0) + cq;
- if (cq) (c.buys = c.buys || []).push({ date, qty: cq, supplier: p.supplier });
+ const cq = bt ? ($("cq").value === "" ? qty : Number($("cq").value) || 0) : 0;
+ const b = qty ? { id: "u" + Date.now(), date, qty, supplier: p.supplier, expIds: [] } : null;
+ if (cq) {
+ const cap = getCap(), k = addCapBuy(cap, date, cq, Number($("cc").value) || 0, p.supplier, p.sphone);
+ saveCap(cap); if (b) b.capBuyId = k.id;
  }
- // Every purchase is also an expense (quantity x buying price), shown under Material
- const spend = (item, q) => {
- if (!q || !(+item.cost > 0)) return;
- Lists.save("expenses", { id: "e" + Date.now() + item.id, date, amount: Math.round(q * item.cost * 100) / 100, cat: "Material",
- what: item.name + " x " + q, supplier: item.supplier || "", sphone: item.sphone || "", note: "Added from Stock" });
- };
- spend(p, qty);
- if (type === "Bottle") spend(l.find(x => x.id === p.capId), $("cq").value === "" ? qty : Number($("cq").value) || 0);
+ if (b) {
+ p.stock = (+p.stock || 0) + qty;
+ const e = spend(name, qty, p.cost, date, p.supplier, p.sphone); if (e) b.expIds.push(e);
+ (p.buys = p.buys || []).push(b);
+ }
  Lists.set("products", l);
  reset(); show();
+}
+// Removes expense entries by id
+function dropExp(ids) { Lists.set("expenses", Lists.get("expenses").filter(e => !(ids || []).includes(e.id))); }
+function dropCap(cap, id) {
+ const k = cap.buys.find(x => x.id === id);
+ if (!k) return;
+ cap.stock = (+cap.stock || 0) - (+k.qty || 0); cap.buys = cap.buys.filter(x => x !== k); dropExp(k.expIds);
+}
+// Removes one dated purchase: its bottles, the caps bought with it and their expense entries
+function delBuy(pid, bid) {
+ const l = Lists.get("products"), p = l.find(x => x.id === pid), b = p && (p.buys || []).find(x => x.id === bid);
+ if (!b || !confirm("Delete the purchase of " + dmy(b.date) + " (" + money(b.qty) + " pcs" + (b.capBuyId ? " and its caps" : "") + ")? Its stock and expenses will be removed.")) return;
+ p.stock = (+p.stock || 0) - (+b.qty || 0);
+ p.buys = p.buys.filter(x => x !== b); dropExp(b.expIds);
+ if (b.capBuyId) { const cap = getCap(); dropCap(cap, b.capBuyId); saveCap(cap); }
+ Lists.set("products", l);
+ show();
+}
+function delCap(id) {
+ if (!confirm("Delete this caps purchase? Its stock and expense will be removed.")) return;
+ const cap = getCap(); dropCap(cap, id); saveCap(cap);
+ const l = Lists.get("products");
+ l.forEach(p => (p.buys || []).forEach(b => { if (b.capBuyId === id) delete b.capBuyId; }));
+ Lists.set("products", l);
+ show();
+}
+function addCaps() {
+ const q = Number(prompt("How many caps came in?")); if (!q) return;
+ const c = Number(prompt("Price of one cap (\u20B9):")) || 0;
+ const cap = getCap(); addCapBuy(cap, todayISO(), q, c, "", ""); saveCap(cap); show();
+}
+function fixCaps() {
+ const cap = getCap(), n = prompt("Correct cap count:", cap.stock);
+ if (n === null || n.trim() === "" || isNaN(n)) return;
+ cap.stock = Number(n); saveCap(cap); show();
+}
+function warnCaps() {
+ const cap = getCap(), n = prompt("Warn when caps are at or below:", cap.low);
+ if (n === null || n.trim() === "" || isNaN(n)) return;
+ cap.low = Number(n); saveCap(cap); show();
 }
 function edit(id) {
  const p = Lists.find("products", id);
