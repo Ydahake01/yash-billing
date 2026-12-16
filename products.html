@@ -36,6 +36,7 @@
  </div>
  <label>Bought from (optional)</label><input id="sn">
  <label>Supplier phone (optional)</label><input id="sp" type="tel">
+ <div class="small">Qty x buying price is added to Expenses (Material) automatically.</div>
  <button class="btn" onclick="save()">Save</button>
 </div>
 <div id="list"></div>
@@ -104,6 +105,14 @@ function save() {
  c.stock = (+c.stock || 0) + cq;
  if (cq) (c.buys = c.buys || []).push({ date, qty: cq, supplier: p.supplier });
  }
+ // Every purchase is also an expense (quantity x buying price), shown under Material
+ const spend = (item, q) => {
+ if (!q || !(+item.cost > 0)) return;
+ Lists.save("expenses", { id: "e" + Date.now() + item.id, date, amount: Math.round(q * item.cost * 100) / 100, cat: "Material",
+ what: item.name + " x " + q, supplier: item.supplier || "", sphone: item.sphone || "", note: "Added from Stock" });
+ };
+ spend(p, qty);
+ if (type === "Bottle") spend(l.find(x => x.id === p.capId), $("cq").value === "" ? qty : Number($("cq").value) || 0);
  Lists.set("products", l);
  reset(); show();
 }
