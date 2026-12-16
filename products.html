@@ -41,9 +41,17 @@
 </div>
 <div id="list"></div>
 </main>
-<script src="store.js"></script>
-<script src="render.js"></script>
+<script src="store.js?v=7"></script>
+<script src="render.js?v=7"></script>
 <script>
+// Shows any problem on the screen, so it can be seen and fixed
+function showErr(m) {
+ let d = document.getElementById("err");
+ if (!d) { d = document.createElement("div"); d.id = "err"; d.style.cssText = "background:#fdecea;color:#c0392b;padding:10px;margin:8px 0;font-weight:bold;border-radius:8px;white-space:pre-wrap"; document.querySelector("main").prepend(d); }
+ d.textContent += m + "\n";
+}
+window.onerror = (m, u, l) => showErr("Error: " + m + " (line " + l + ")");
+if (typeof getCap === "undefined") showErr("store.js on this phone is old. Close the app fully and open again after 10 minutes.");
 const $ = x => document.getElementById(x);
 let editing = "";
 const dmy = iso => String(iso || "").split("-").reverse().join("/");
