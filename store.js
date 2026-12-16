@@ -128,7 +128,11 @@ function applyStock(items, sign) {
   const list = Lists.get("products");
   (items || []).forEach(it => {
     const p = list.find(x => x.id === it.pid);
-    if (p) p.stock = (+p.stock || 0) + sign * (+it.qty || 0);
+    if (p) {
+ p.stock = (+p.stock || 0) + sign * (+it.qty || 0);
+ const cap = p.capId && list.find(x => x.id === p.capId); // a bottle also uses the same number of caps
+ if (cap) cap.stock = (+cap.stock || 0) + sign * (+it.qty || 0);
+ }
   });
   Lists.set("products", list);
 }
