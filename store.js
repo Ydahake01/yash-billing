@@ -65,8 +65,12 @@ function esc(t) {
 }
 const r2 = n => Math.round(n * 100) / 100;
 // Subtotal -> discount -> GST -> previous balance (old "bal" lines are counted as previous balance)
+// A line is packages x rate of one package; qty (pieces) and the rate per piece are worked out from it
+function itemAmt(it) { return it.pk != null ? r2((Number(it.pk) || 0) * (Number(it.prate) || 0)) : r2((Number(it.qty) || 0) * (Number(it.rate) || 0)); }
+function normItem(it) { if (it.pk == null) { it.pk = it.qty; it.per = 1; it.prate = it.rate; } return it; }
+function syncItem(it) { const pk = Number(it.pk) || 0, per = Number(it.per) || 1; it.qty = pk * per; it.rate = (Number(it.prate) || 0) / per; }
 function calc(doc) {
- const amt = it => (Number(it.qty) || 0) * (Number(it.rate) || 0);
+ const amt = itemAmt;
  const subtotal = r2(doc.items.reduce((a, it) => it.bal ? a : a + amt(it), 0));
  const prev = r2(doc.items.reduce((a, it) => it.bal ? a + amt(it) : a, Number(doc.prev) || 0));
  const d = Number(doc.disc) || 0;

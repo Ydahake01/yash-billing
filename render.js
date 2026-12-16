@@ -173,11 +173,13 @@ async function drawDoc(doc, s) {
   const rows = doc.items.filter(it => !it.bal);
  rows.forEach((it, i) => {
     ry += 15;
-    T(i + 1, 50, ry, 8.5, false, "center");
+ const pkg = +it.per > 1;
+ T(i + 1, 50, ry, 8.5, false, "center");
     T(it.name, 75, ry);
     T(money(it.qty) + " " + (it.unit || ""), 395, ry, 8.5, false, "right");
     T(money(it.rate), 465, ry, 8.5, false, "right");
-    T(money((+it.qty || 0) * (+it.rate || 0)), 560, ry, 8.5, false, "right");
+    T(money(itemAmt(it)), 560, ry, 8.5, false, "right");
+ if (pkg) { T(money(it.pk) + " Package x " + money(it.per) + " pcs, \u20B9" + money(it.prate) + " per package", 75, ry + 10, 7, false, "left", "#555"); ry += 11; }
   });
   
  const k = calc(doc), extra = [];

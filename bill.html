@@ -60,9 +60,10 @@ const isNew = !doc;
 if (isNew) doc = {
    id: "b" + Date.now(), kind: KIND, no: s.nextInvoiceNumber, customerId: "", customerName: "", customerMobile: "",
    date: todayStr(), due: "",
-   items: [{ name: "", qty: 1, unit: "PCS", rate: "" }], showReceived: true, received: 0
+   items: [{ name: "", qty: 1, unit: "PCS", rate: "", pk: 1, per: 1, prate: "" }], showReceived: true, received: 0
 };
 function fill() {
+ doc.items.forEach(normItem);
   $("head").textContent = isNew ? "New Bill" : "Edit Bill " + docLabel(doc);
   $("no").value = doc.no; $("date").value = doc.date; 
 
@@ -82,15 +83,26 @@ function drawItems() {
  Lists.get("products").map(p => '<option' + (p.name === it.name ? " selected" : "") + '>' + esc(p.name) + '</option>').join("") + '</select>' +
  '<input placeholder="Item name" value="' + esc(it.name) + '" oninput="doc.items[' + i + '].name=this.value;delete doc.items[' + i + '].pid">' +
       '<div class="row">' +
-      '<div><label>Qty</label><input type="number" inputmode="decimal" value="' + esc(it.qty) + '" oninput="doc.items[' + i + '].qty=this.value;totals()"></div>' +
-      '<div><label>Unit</label><input value="' + esc(it.unit) + '" oninput="doc.items[' + i + '].unit=this.value"></div>' +
-      '<div><label>Rate</label><input type="number" inputmode="decimal" value="' + esc(it.rate) + '" oninput="doc.items[' + i + '].rate=this.value;totals()"></div>' +
-      "</div>" +
+ '<div><label>Packages</label><input type="number" inputmode="decimal" value="' + esc(it.pk) + '" oninput="setF(' + i + ',\'pk\',this.value)"></div>' +
+ '<div><label>Bottles in 1 Package</label><input type="number" inputmode="decimal" value="' + esc(it.per) + '" oninput="setF(' + i + ',\'per\',this.value)"></div>' +
+ '<div><label>Rate of 1 Package</label><input type="number" inputmode="decimal" value="' + esc(it.prate) + '" oninput="setF(' + i + ',\'prate\',this.value)"></div>' +
+ "</div>" + '<div class="small" id="h' + i + '">' + hintText(it) + "</div>" +
       (doc.items.length > 1 ? '<button class="btn light" onclick="rmItem(' + i + ')">Remove item</button>' : "");
     box.appendChild(d);
   });
 }
-function addItem() { doc.items.push({ name: "", qty: 1, unit: "PCS", rate: "" }); drawItems(); }
+function hintText(it) { return money(it.qty) + " pcs x \u20B9" + money(it.rate) + " = \u20B9" + money(itemAmt(it)); }
+function setF(i, k, v) {
+ const it = doc.items[i]; it[k] = v; syncItem(it); totals();
+ const h = document.getElementById("h" + i); if (h) h.textContent = hintText(it);
+}
+// Last package size and rate used for this item in earlier documents
+function lastPkg(name) {
+ const n = String(name).toLowerCase();
+ for (const d of Store.getDocs(KIND).sort((a, b) => b.no - a.no)) { const it = d.items.find(x => String(x.name).toLowerCase() === n && x.per); if (it) return it; }
+ return null;
+}
+function addItem() { doc.items.push({ name: "", qty: 1, unit: "PCS", rate: "", pk: 1, per: 1, prate: "" }); drawItems(); }
 function rmItem(i) { doc.items.splice(i, 1); drawItems(); totals(); balBtn(); }
 // Customer's old unpaid amount (not counting this bill itself) can be added as a "Previous Balance" line
 function prevDue() {
@@ -130,7 +142,8 @@ function collect() {
 
   doc.customerName = $("name").value.trim(); doc.customerMobile = $("mobile").value.trim();
   doc.showReceived = $("showrec").checked; doc.received = Number($("rec").value) || 0;
-  const out = Object.assign({}, doc, { items: doc.items.filter(i => String(i.name).trim()) });
+  doc.items.forEach(syncItem);
+ const out = Object.assign({}, doc, { items: doc.items.filter(i => String(i.name).trim()) });
   const dup = Store.getDocs(KIND).find(x => x.no === out.no && x.id !== out.id);
   if (dup) { alert("A " + (KIND === "quote" ? "quotation" : "bill") + " with number " + docLabel(out) + " already exists (" + dup.customerName + "). Please change the number."); return null; }
   if (!out.customerName) { alert("Please enter the customer name"); return null; }
@@ -178,7 +191,11 @@ function pick() {
 // Picking a product fills its rate and links the item to stock
 function pickProd(i, v) {
   const p = Lists.get("products").find(x => x.name.toLowerCase() === String(v).trim().toLowerCase());
-  if (p) { doc.items[i].name = p.name; doc.items[i].pid = p.id; doc.items[i].rate = p.rate; drawItems(); totals(); }
+  if (p) {
+ const it = doc.items[i], last = lastPkg(p.name);
+ it.name = p.name; it.pid = p.id; it.per = last ? last.per : 1; it.prate = last ? last.prate : p.rate; if (!+it.pk) it.pk = 1;
+ syncItem(it); drawItems(); totals();
+ }
   else delete doc.items[i].pid;
 }
 // Discount and GST
@@ -203,7 +220,7 @@ $("mobile").oninput = () => {
 if (doc.items.some(i => i.bal)) {
  doc.prev = calc(doc).prev;
  doc.items = doc.items.filter(i => !i.bal);
- if (!doc.items.length) doc.items.push({ name: "", qty: 1, unit: "PCS", rate: "" });
+ if (!doc.items.length) doc.items.push({ name: "", qty: 1, unit: "PCS", rate: "", pk: 1, per: 1, prate: "" });
 }
 $("prev").oninput = () => { doc.prev = Number($("prev").value) || 0; totals(); balBtn(); };
 showPrev();
